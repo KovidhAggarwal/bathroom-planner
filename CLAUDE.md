@@ -1,0 +1,15 @@
+# Bathroom Planner (real software)
+
+Read `README.md`, then `..\BathroomShop\SOFTWARE-HANDOFF.md` (the plan; phase 1 is done).
+Reply to the user in plain, simple English.
+
+- Monorepo: pnpm + Turborepo, TypeScript strict. Internal packages export their `src/index.ts`
+  directly (no build step). Use extensionless relative imports (drizzle-kit needs this).
+- Run: `pnpm dev`, then <http://localhost:5173>. Re-import data: `pnpm import:productdb`.
+- Before saying a change is done: `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build`,
+  and check it in the browser.
+- Schema change: edit `packages/db/src/schema.ts`, then `pnpm --filter @bp/db db:generate`.
+- Data fixes to the old catalogue live in `tools/import-productdb/src/fixes.ts` (every code must exist).
+- Never expose prices on customer routes. Keep everything offline. Only MIT/Apache/BSD deps.
+- Decisions (1 Dec 2026): Tauri desktop app at the end (web first); "my shop first";
+  code on GitHub `KovidhAggarwal/bathroom-planner` (private).
