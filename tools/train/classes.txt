@@ -1,0 +1,11 @@
+wc
+basin
+bathtub
+shower
+mirror
+window
+door
+tap
+towel
+light
+cabinet
