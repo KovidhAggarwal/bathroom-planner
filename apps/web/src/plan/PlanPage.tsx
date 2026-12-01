@@ -906,7 +906,7 @@ function SelectedPanel({ plan }: { plan: Plan }) {
       </section>
     );
 
-  if (selectedId === "soil" || selectedId === "drain") return <FixedPipePanel which={selectedId} />;
+  if (selectedId === "soil" || selectedId === "drain") return <PipePanel which={selectedId} />;
   return (
     <section>
       <h3 className={h3}>Selected</h3>
@@ -981,38 +981,28 @@ function SinkSection() {
   );
 }
 
-/** The existing soil pipe / floor drain: fixed in real life, so locked unless the user switches it on. */
-function FixedPipePanel({ which }: { which: "soil" | "drain" }) {
-  const { edit, select, pipesUnlocked, setPipesUnlocked } = usePlanStore();
+/** The existing soil pipe / floor drain: drag it on the plan to where it really is. */
+function PipePanel({ which }: { which: "soil" | "drain" }) {
+  const { edit, select } = usePlanStore();
   return (
     <section>
       <h3 className={h3}>Selected</h3>
       <div className="text-[15px] font-semibold">
-        {which === "soil" ? "Existing soil pipe" : "Existing floor drain"} 🔒
+        {which === "soil" ? "Existing soil pipe" : "Existing floor drain"}
       </div>
       <p className="mt-1 text-xs text-neutral-500">
-        Fixed: it can&apos;t move in the real bathroom. The checks use it to judge plumbing work
+        Drag it on the plan to where it is in the bathroom. The checks use it to judge plumbing work
         when the WC or shower is placed away from it.
       </p>
-      <label className="mt-2 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={pipesUnlocked}
-          onChange={(e) => setPipesUnlocked(e.target.checked)}
-        />
-        Move fixed pipes (only to correct a wrong position)
-      </label>
-      {pipesUnlocked && (
-        <button
-          className={`${btn} mt-2 text-red-600`}
-          onClick={() => {
-            edit((p) => (which === "soil" ? { ...p, soil: null } : { ...p, drain: null }));
-            select(null);
-          }}
-        >
-          Remove
-        </button>
-      )}
+      <button
+        className={`${btn} mt-2 text-red-600`}
+        onClick={() => {
+          edit((p) => (which === "soil" ? { ...p, soil: null } : { ...p, drain: null }));
+          select(null);
+        }}
+      >
+        Remove
+      </button>
     </section>
   );
 }

@@ -274,8 +274,6 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
     select(id);
     const st = usePlanStore.getState();
     if (st.meta?.locked) return; // locked: select only
-    // the existing soil pipe and drain can't move in real life
-    if ((d.kind === "soil" || d.kind === "drain") && !st.pipesUnlocked) return;
     try {
       svgRef.current!.setPointerCapture(e.pointerId); // keep getting moves even off the plan
     } catch {

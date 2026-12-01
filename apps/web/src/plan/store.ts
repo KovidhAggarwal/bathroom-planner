@@ -40,8 +40,6 @@ interface PlanStore {
   /** Short message shown for a few seconds (e.g. "updated from another window"). */
   notice: string | null;
   /** Soil pipe and floor drain are fixed in real life; this switch allows correcting their position. */
-  pipesUnlocked: boolean;
-  setPipesUnlocked: (on: boolean) => void;
 
   /** Make a change that can be undone. */
   edit: (fn: (p: Plan) => Plan) => void;
@@ -119,8 +117,6 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     version: null,
     conflict: null,
     notice: null,
-    pipesUnlocked: false,
-    setPipesUnlocked: (on) => set({ pipesUnlocked: on }),
 
     edit: (fn) => {
       const h = get().history;
