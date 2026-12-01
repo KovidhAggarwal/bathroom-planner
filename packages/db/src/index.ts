@@ -88,3 +88,5 @@ export function listPublicProducts(db: Db): PublicProduct[] {
       });
     });
 }
+
+export { deleteProject, getProject, listProjects, saveProject } from "./projects";

@@ -44,12 +44,18 @@ importers:
       '@bp/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@bp/planner-core':
+        specifier: workspace:*
+        version: link:../../packages/planner-core
       '@fastify/static':
         specifier: ^8.0.3
         version: 8.3.0
       fastify:
         specifier: ^5.2.0
         version: 5.12.8
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
@@ -69,6 +75,9 @@ importers:
       '@bp/catalog-schema':
         specifier: workspace:*
         version: link:../../packages/catalog-schema
+      '@bp/planner-core':
+        specifier: workspace:*
+        version: link:../../packages/planner-core
       '@react-three/drei':
         specifier: ^10.0.0
         version: 10.7.9(@react-three/fiber@9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.172.0))(@types/react@19.3.3)(@types/three@0.172.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.172.0)
@@ -84,6 +93,9 @@ importers:
       three:
         specifier: ^0.172.0
         version: 0.172.0
+      zustand:
+        specifier: ^5.0.2
+        version: 5.1.0(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.0.0
@@ -131,6 +143,9 @@ importers:
       '@bp/catalog-schema':
         specifier: workspace:*
         version: link:../catalog-schema
+      '@bp/planner-core':
+        specifier: workspace:*
+        version: link:../planner-core
       better-sqlite3:
         specifier: ^11.7.0
         version: 11.10.0
@@ -147,6 +162,22 @@ importers:
       drizzle-kit:
         specifier: ^0.30.1
         version: 0.30.6
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
+
+  packages/planner-core:
+    dependencies:
+      '@bp/catalog-schema':
+        specifier: workspace:*
+        version: link:../catalog-schema
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+    devDependencies:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3

@@ -34,11 +34,17 @@ pnpm build
 | Folder                    | What                                                                                   |
 | ------------------------- | -------------------------------------------------------------------------------------- |
 | `packages/catalog-schema` | Zod schemas + types: Product, Model3D, ShopProduct, the `originRule` enum              |
-| `packages/db`             | SQLite via Drizzle: tables, migrations, seed writer, customer-safe queries             |
+| `packages/planner-core`   | Pure TS room logic: room/walls/doors/windows, placing items, layout checks, undo/redo  |
+| `packages/db`             | SQLite via Drizzle: tables, migrations, seed writer, customer-safe queries, designs    |
 | `tools/import-productdb`  | Reads `status.csv` (verified rows), GLBs and the old catalogue, applies the data fixes |
-| `apps/api`                | Fastify, local only (127.0.0.1): `/api/products`, `/models/*`, `/photos/*`             |
-| `apps/web`                | React + Vite + React Three Fiber product browser                                       |
-| `data/`                   | Built by the importer. Not in Git (it holds shop prices). Never hand-edit              |
+| `apps/api`                | Fastify, local only (127.0.0.1): `/api/products`, `/api/projects`, models, photos      |
+| `apps/web`                | React + Vite: room plan editor (SVG) and product browser (React Three Fiber)           |
+| `data/`                   | Products + prices + **saved designs** (`products.sqlite`), models, photos. Not in Git  |
+
+## Back up `data/products.sqlite`
+
+It holds the shop's saved customer designs. Re-running the importer refreshes only the
+product tables and never deletes designs.
 
 ## Rules
 

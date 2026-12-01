@@ -1,0 +1,594 @@
+import { useEffect, useMemo, useState } from "react";
+import { Category } from "@bp/catalog-schema";
+import {
+  ROOM_LIMITS,
+  addOpening,
+  addProduct,
+  addShowerArea,
+  nameOf,
+  nudgeItem,
+  removeItem,
+  removeOpening,
+  resizeShowerArea,
+  rotateItem,
+  runChecks,
+  setItemPosition,
+  updateOpening,
+  updateRoom,
+  WALLS,
+  type Plan,
+  type WallSide,
+} from "@bp/planner-core";
+import { applyFilters, NO_FILTERS } from "../filters";
+import { CATEGORY_NAMES } from "../labels";
+import { useProducts } from "../useProducts";
+import { NumberField } from "./NumberField";
+import { PlanSvg } from "./PlanSvg";
+import { startPlanStore, usePlanStore } from "./store";
+
+const btn =
+  "rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-sm hover:bg-neutral-100 disabled:opacity-40";
+const h3 = "mb-1.5 text-xs font-semibold tracking-wide text-neutral-500 uppercase";
+const WALL_NAMES: Record<WallSide, string> = {
+  top: "Top",
+  right: "Right",
+  bottom: "Bottom",
+  left: "Left",
+};
+const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+
+export function PlanPage() {
+  const s = usePlanStore();
+  const [startError, setStartError] = useState<string | null>(null);
+
+  useEffect(() => {
+    startPlanStore().catch((e: unknown) =>
+      setStartError(e instanceof Error ? e.message : String(e)),
+    );
+  }, []);
+
+  // Keyboard: Ctrl+Z / Ctrl+Y, R rotate, Delete, arrows nudge (Shift = 100 mm), Esc
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Leave typing in boxes alone
+      const t = e.target;
+      if (t instanceof Element && t.closest("input, textarea, select")) return;
+      const st = usePlanStore.getState();
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === "z") {
+        e.preventDefault();
+        if (e.shiftKey) st.redo();
+        else st.undo();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && k === "y") {
+        e.preventDefault();
+        st.redo();
+        return;
+      }
+      const id = st.selectedId;
+      if (!id || !st.history) return;
+      const isItem = st.history.present.items.some((i) => i.id === id);
+      const isOpening = st.history.present.openings.some((o) => o.id === id);
+      const step = e.shiftKey ? 100 : 10;
+      const mv = {
+        arrowleft: [-step, 0],
+        arrowright: [step, 0],
+        arrowup: [0, -step],
+        arrowdown: [0, step],
+      }[k];
+      if (k === "escape") st.select(null);
+      else if (isItem && k === "r") st.edit((p) => rotateItem(p, id, e.shiftKey ? -90 : 90));
+      else if (isItem && (k === "delete" || k === "backspace")) {
+        st.edit((p) => removeItem(p, id));
+        st.select(null);
+      } else if (isOpening && (k === "delete" || k === "backspace")) {
+        st.edit((p) => removeOpening(p, id));
+        st.select(null);
+      } else if (isItem && mv) st.edit((p) => nudgeItem(p, id, mv[0]!, mv[1]!));
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const plan = s.history?.present;
+  const result = useMemo(() => (plan ? runChecks(plan) : null), [plan]);
+
+  if (startError)
+    return (
+      <div className="p-6">
+        <h1 className="text-lg font-semibold">Cannot reach the local server</h1>
+        <p className="mt-2 text-sm text-neutral-600">
+          {startError}. Start everything with <code>pnpm dev</code>.
+        </p>
+      </div>
+    );
+  if (!plan || !s.meta || !result) return <div className="p-6">Opening your design…</div>;
+
+  const errors = result.checks.filter((c) => c.level === "error").length;
+  const warns = result.checks.filter((c) => c.level === "warn").length;
+
+  return (
+    <div className="flex h-full">
+      {/* left: design, room, add things */}
+      <aside className="w-72 shrink-0 space-y-5 overflow-y-auto border-r border-neutral-200 bg-white p-3.5">
+        <DesignPanel />
+        <section>
+          <h3 className={h3}>Room (inside size)</h3>
+          <div className="space-y-1.5">
+            <NumberField
+              label="Width (left to right)"
+              value={plan.room.width}
+              min={ROOM_LIMITS.width[0]}
+              max={ROOM_LIMITS.width[1]}
+              onCommit={(v) => s.edit((p) => updateRoom(p, { width: v }))}
+            />
+            <NumberField
+              label="Length (top to bottom)"
+              value={plan.room.length}
+              min={ROOM_LIMITS.length[0]}
+              max={ROOM_LIMITS.length[1]}
+              onCommit={(v) => s.edit((p) => updateRoom(p, { length: v }))}
+            />
+            <NumberField
+              label="Ceiling height"
+              value={plan.room.height}
+              min={ROOM_LIMITS.height[0]}
+              max={ROOM_LIMITS.height[1]}
+              onCommit={(v) => s.edit((p) => updateRoom(p, { height: v }))}
+            />
+            <NumberField
+              label="Wall thickness"
+              value={plan.room.wallThickness}
+              min={ROOM_LIMITS.wallThickness[0]}
+              max={ROOM_LIMITS.wallThickness[1]}
+              onCommit={(v) => s.edit((p) => updateRoom(p, { wallThickness: v }))}
+            />
+          </div>
+        </section>
+        <section>
+          <h3 className={h3}>Add to the room</h3>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              className={btn}
+              onClick={() => addAndSelect((p, id) => addOpening(p, "door", id), "door")}
+            >
+              + Door
+            </button>
+            <button
+              className={btn}
+              onClick={() => addAndSelect((p, id) => addOpening(p, "window", id), "window")}
+            >
+              + Window
+            </button>
+            <button
+              className={btn}
+              onClick={() => addAndSelect((p, id) => addShowerArea(p, id), "shower")}
+            >
+              + Shower area
+            </button>
+            {!plan.soil && (
+              <button
+                className={btn}
+                onClick={() =>
+                  s.edit((p) => ({ ...p, soil: { wall: "left", pos: p.room.length / 2 } }))
+                }
+              >
+                + Soil pipe
+              </button>
+            )}
+            {!plan.drain && (
+              <button
+                className={btn}
+                onClick={() =>
+                  s.edit((p) => ({ ...p, drain: { x: p.room.width / 2, y: p.room.length / 2 } }))
+                }
+              >
+                + Floor drain
+              </button>
+            )}
+          </div>
+        </section>
+        <ProductPicker />
+      </aside>
+
+      {/* centre: the plan */}
+      <main className="relative flex min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-1.5 border-b border-neutral-200 bg-white px-3 py-1.5">
+          <button
+            className={btn}
+            disabled={!s.history?.past.length}
+            onClick={s.undo}
+            title="Ctrl+Z"
+          >
+            ↶ Undo
+          </button>
+          <button
+            className={btn}
+            disabled={!s.history?.future.length}
+            onClick={s.redo}
+            title="Ctrl+Y"
+          >
+            ↷ Redo
+          </button>
+          <span className="ml-auto text-xs text-neutral-500">
+            Drag to move · R rotates · arrows nudge (Shift = 10 cm) · Delete removes · grid 10 cm
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 bg-neutral-100">
+          <PlanSvg plan={plan} result={result} />
+        </div>
+      </main>
+
+      {/* right: selected thing + checks */}
+      <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-l border-neutral-200 bg-white p-3.5">
+        <SelectedPanel plan={plan} />
+        <section>
+          <h3 className={h3}>
+            Layout checks{" "}
+            <span className={errors ? "text-red-600" : warns ? "text-amber-600" : "text-green-600"}>
+              ·{" "}
+              {errors
+                ? `${errors} problem${errors > 1 ? "s" : ""}`
+                : warns
+                  ? `${warns} to look at`
+                  : "all good"}
+            </span>
+          </h3>
+          <ul className="space-y-1">
+            {result.checks
+              .slice()
+              .sort((a, b) => order(a.level) - order(b.level))
+              .map((c, i) => (
+                <li
+                  key={i}
+                  onClick={() => c.ids[0] && s.select(c.ids[0])}
+                  className={`flex gap-2 rounded px-1.5 py-1 text-[13px] ${c.ids.length ? "cursor-pointer hover:bg-neutral-50" : ""}`}
+                >
+                  <span
+                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.level === "error" ? "bg-red-600" : c.level === "warn" ? "bg-amber-500" : "bg-green-500"}`}
+                  />
+                  {c.text}
+                </li>
+              ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-neutral-400">Rules of thumb, not building code.</p>
+        </section>
+      </aside>
+    </div>
+  );
+}
+
+const order = (l: string) => (l === "error" ? 0 : l === "warn" ? 1 : 2);
+
+function addAndSelect(fn: (p: Plan, id: string) => Plan, prefix: string) {
+  const id = newId(prefix);
+  const st = usePlanStore.getState();
+  st.edit((p) => fn(p, id));
+  st.select(id);
+}
+
+function DesignPanel() {
+  const { meta, projects, saveState, saveError, setMeta, open, create, remove, save } =
+    usePlanStore();
+  if (!meta) return null;
+  const status = {
+    saved: "Saved",
+    unsaved: "Not saved yet…",
+    saving: "Saving…",
+    error: `Not saved: ${saveError}`,
+  }[saveState];
+  return (
+    <section>
+      <h3 className={h3}>Design</h3>
+      <div className="space-y-1.5">
+        <input
+          className="w-full rounded border border-neutral-300 px-2 py-1 text-sm font-semibold"
+          value={meta.name}
+          placeholder="Design name"
+          onChange={(e) => setMeta({ name: e.target.value || " " })}
+        />
+        <input
+          className="w-full rounded border border-neutral-300 px-2 py-1 text-sm"
+          value={meta.customer}
+          placeholder="Customer name / phone"
+          onChange={(e) => setMeta({ customer: e.target.value })}
+        />
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`flex-1 text-xs ${saveState === "error" ? "text-red-600" : "text-neutral-500"}`}
+          >
+            {status}
+          </span>
+          {saveState === "error" && (
+            <button className={btn} onClick={() => void save()}>
+              Retry
+            </button>
+          )}
+        </div>
+        <div className="flex gap-1.5">
+          <select
+            className="min-w-0 flex-1 rounded border border-neutral-300 px-1.5 py-1 text-sm"
+            value={meta.id}
+            onChange={(e) => void open(e.target.value)}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.customer ? ` · ${p.customer}` : ""}
+              </option>
+            ))}
+          </select>
+          <button className={btn} onClick={() => void create(`Design ${projects.length + 1}`)}>
+            New
+          </button>
+        </div>
+        <button
+          className="text-xs text-red-600 underline"
+          onClick={() => {
+            if (confirm(`Delete "${meta.name}"? This cannot be undone.`))
+              void remove(meta.id).then(
+                () =>
+                  usePlanStore.getState().projects[0] &&
+                  open(usePlanStore.getState().projects[0]!.id),
+              );
+          }}
+        >
+          Delete this design
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ProductPicker() {
+  const load = useProducts();
+  const [text, setText] = useState("");
+  const [cat, setCat] = useState<Category | "">("");
+  const list = useMemo(
+    () =>
+      load.state === "ok"
+        ? applyFilters(load.list, { ...NO_FILTERS, text, categories: cat ? [cat] : [] })
+        : [],
+    [load, text, cat],
+  );
+  return (
+    <section>
+      <h3 className={h3}>Add a product</h3>
+      <div className="space-y-1.5">
+        <input
+          className="w-full rounded border border-neutral-300 px-2 py-1 text-sm"
+          placeholder="Search name or code…"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <select
+          className="w-full rounded border border-neutral-300 px-1.5 py-1 text-sm"
+          value={cat}
+          onChange={(e) => setCat(e.target.value as Category | "")}
+        >
+          <option value="">All types</option>
+          {Category.options.map((c) => (
+            <option key={c} value={c}>
+              {CATEGORY_NAMES[c]}
+            </option>
+          ))}
+        </select>
+      </div>
+      {load.state === "loading" && <p className="mt-2 text-xs text-neutral-500">Loading…</p>}
+      {load.state === "error" && <p className="mt-2 text-xs text-red-600">{load.message}</p>}
+      <ul className="mt-2 max-h-80 overflow-y-auto rounded border border-neutral-100">
+        {list.slice(0, 60).map((p) => (
+          <li
+            key={p.id}
+            className="flex items-center gap-2 border-b border-neutral-100 px-2 py-1.5 last:border-0"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium" title={p.name}>
+                {p.name}
+              </div>
+              <div className="text-[11px] text-neutral-500">
+                {p.brand} {p.code} · {p.sizeMm.w}×{p.sizeMm.d} mm
+              </div>
+            </div>
+            <button
+              className={btn}
+              onClick={() => addAndSelect((pl, id) => addProduct(pl, p, id), p.category)}
+            >
+              Add
+            </button>
+          </li>
+        ))}
+        {list.length > 60 && (
+          <li className="px-2 py-1.5 text-[11px] text-neutral-500">
+            {list.length - 60} more: search to narrow down
+          </li>
+        )}
+        {load.state === "ok" && !list.length && (
+          <li className="px-2 py-1.5 text-xs text-neutral-500">Nothing matches.</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function SelectedPanel({ plan }: { plan: Plan }) {
+  const { selectedId, edit, select } = usePlanStore();
+  const item = plan.items.find((i) => i.id === selectedId);
+  const opening = plan.openings.find((o) => o.id === selectedId);
+
+  if (item)
+    return (
+      <section>
+        <h3 className={h3}>Selected</h3>
+        <div className="text-[15px] font-semibold">{nameOf(item)}</div>
+        {item.kind === "product" && (
+          <div className="text-xs text-neutral-500">
+            {item.code} · {CATEGORY_NAMES[item.category]} · {item.mount} · {item.w} W × {item.d} D
+            mm
+          </div>
+        )}
+        <div className="mt-2 space-y-1.5">
+          <NumberField
+            label="Centre from left wall"
+            value={item.x}
+            onCommit={(v) => edit((p) => setItemPosition(p, item.id, v, item.y))}
+          />
+          <NumberField
+            label="Centre from top wall"
+            value={item.y}
+            onCommit={(v) => edit((p) => setItemPosition(p, item.id, item.x, v))}
+          />
+          {item.kind === "shower-area" && (
+            <>
+              <NumberField
+                label="Width"
+                value={item.w}
+                min={600}
+                max={3000}
+                onCommit={(v) => edit((p) => resizeShowerArea(p, item.id, v, item.d))}
+              />
+              <NumberField
+                label="Depth"
+                value={item.d}
+                min={600}
+                max={3000}
+                onCommit={(v) => edit((p) => resizeShowerArea(p, item.id, item.w, v))}
+              />
+            </>
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button className={btn} onClick={() => edit((p) => rotateItem(p, item.id, -90))}>
+            ⟲ Turn left
+          </button>
+          <button className={btn} onClick={() => edit((p) => rotateItem(p, item.id, 90))}>
+            ⟳ Turn right
+          </button>
+          <button
+            className={`${btn} text-red-600`}
+            onClick={() => {
+              edit((p) => removeItem(p, item.id));
+              select(null);
+            }}
+          >
+            Remove
+          </button>
+        </div>
+      </section>
+    );
+
+  if (opening)
+    return (
+      <section>
+        <h3 className={h3}>Selected</h3>
+        <div className="text-[15px] font-semibold">
+          {opening.type === "door" ? "Door" : "Window"}
+        </div>
+        <div className="mt-2 space-y-1.5">
+          <label className="flex items-center justify-between text-sm">
+            <span className="text-neutral-600">Wall</span>
+            <select
+              className="rounded border border-neutral-300 px-1.5 py-0.5 text-sm"
+              value={opening.wall}
+              onChange={(e) =>
+                edit((p) => updateOpening(p, opening.id, { wall: e.target.value as WallSide }))
+              }
+            >
+              {WALLS.map((w) => (
+                <option key={w} value={w}>
+                  {WALL_NAMES[w]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <NumberField
+            label="Centre along wall"
+            value={opening.pos}
+            onCommit={(v) => edit((p) => updateOpening(p, opening.id, { pos: v }))}
+          />
+          <NumberField
+            label="Width"
+            value={opening.width}
+            min={300}
+            max={3000}
+            onCommit={(v) => edit((p) => updateOpening(p, opening.id, { width: v }))}
+          />
+          <NumberField
+            label="Height"
+            value={opening.height}
+            min={300}
+            max={3000}
+            onCommit={(v) => edit((p) => updateOpening(p, opening.id, { height: v }))}
+          />
+          {opening.type === "window" && (
+            <NumberField
+              label="Sill height"
+              value={opening.sill}
+              min={0}
+              max={3000}
+              onCommit={(v) => edit((p) => updateOpening(p, opening.id, { sill: v }))}
+            />
+          )}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {opening.type === "door" && (
+            <button
+              className={btn}
+              onClick={() =>
+                edit((p) =>
+                  updateOpening(p, opening.id, {
+                    hinge: opening.hinge === "start" ? "end" : "start",
+                  }),
+                )
+              }
+            >
+              Flip hinge side
+            </button>
+          )}
+          <button
+            className={`${btn} text-red-600`}
+            onClick={() => {
+              edit((p) => removeOpening(p, opening.id));
+              select(null);
+            }}
+          >
+            Remove
+          </button>
+        </div>
+      </section>
+    );
+
+  if (selectedId === "soil" || selectedId === "drain")
+    return (
+      <section>
+        <h3 className={h3}>Selected</h3>
+        <div className="text-[15px] font-semibold">
+          {selectedId === "soil" ? "Existing soil pipe" : "Existing floor drain"}
+        </div>
+        <p className="mt-1 text-xs text-neutral-500">
+          Drag it to where it is in the real bathroom. The checks use it to judge plumbing work.
+        </p>
+        <button
+          className={`${btn} mt-2 text-red-600`}
+          onClick={() => {
+            edit((p) => (selectedId === "soil" ? { ...p, soil: null } : { ...p, drain: null }));
+            select(null);
+          }}
+        >
+          Remove
+        </button>
+      </section>
+    );
+
+  return (
+    <section>
+      <h3 className={h3}>Selected</h3>
+      <p className="text-sm text-neutral-500">
+        Click anything on the plan to move, turn or change it.
+      </p>
+    </section>
+  );
+}

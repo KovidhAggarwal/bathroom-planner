@@ -99,10 +99,9 @@ async function main() {
     seed.push({ product: b.product, model, shop: b.shop });
   }
 
+  // Never delete the file: it also holds the shop's saved customer designs.
+  // writeSeed() replaces only the product tables, in one transaction.
   const dbFile = join(out, "products.sqlite");
-  rmSync(dbFile, { force: true });
-  rmSync(dbFile + "-wal", { force: true });
-  rmSync(dbFile + "-shm", { force: true });
   const { db, close } = openDb(dbFile);
   writeSeed(db, seed);
   close();

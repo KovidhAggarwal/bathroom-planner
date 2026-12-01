@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { openDb, writeSeed } from "@bp/db";
+import { newProject } from "@bp/planner-core";
 import { buildServer } from "./server";
 
 describe("api", () => {
@@ -68,6 +69,36 @@ describe("api", () => {
     expect(glb.statusCode).toBe(200);
     expect(glb.body).toBe("glTF-test");
 
+    await app.close();
+    close();
+  });
+
+  it("saves, lists, reads and deletes designs, and refuses bad ones", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "bp-api-"));
+    mkdirSync(join(dataDir, "models"));
+    mkdirSync(join(dataDir, "photos"));
+    const { db, close } = openDb(":memory:");
+    const app = await buildServer({ db, dataDir });
+
+    const p = newProject("p1", "Sharma bathroom");
+    const put = await app.inject({ method: "PUT", url: "/api/projects/p1", payload: p });
+    expect(put.statusCode).toBe(200);
+    expect((await app.inject("/api/projects")).json()).toEqual([
+      { id: "p1", name: "Sharma bathroom", customer: "", updatedAt: p.updatedAt },
+    ]);
+    expect((await app.inject("/api/projects/p1")).json()).toEqual(p);
+
+    const bad = await app.inject({
+      method: "PUT",
+      url: "/api/projects/p1",
+      payload: { ...p, plan: { ...p.plan, room: { ...p.plan.room, width: 5 } } },
+    });
+    expect(bad.statusCode).toBe(400);
+    const mismatch = await app.inject({ method: "PUT", url: "/api/projects/zz", payload: p });
+    expect(mismatch.statusCode).toBe(400);
+
+    expect((await app.inject({ method: "DELETE", url: "/api/projects/p1" })).statusCode).toBe(200);
+    expect((await app.inject("/api/projects/p1")).statusCode).toBe(404);
     await app.close();
     close();
   });

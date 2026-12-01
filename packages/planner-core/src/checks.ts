@@ -1,0 +1,197 @@
+import { soilPoint } from "./edit";
+import {
+  bbox,
+  contains,
+  doorSwing,
+  insideRoom,
+  localRect,
+  openingSpan,
+  overlap,
+  toWorld,
+  type Rect,
+} from "./geometry";
+import type { PlacedItem, Plan } from "./project";
+
+/**
+ * Layout checks, ported from the prototype's runChecks(). These are rules of thumb, not building code.
+ */
+export type Level = "error" | "warn" | "ok";
+export interface Check {
+  level: Level;
+  text: string;
+  /** Items / openings this is about, for highlighting on the plan. */
+  ids: string[];
+}
+export interface CheckResult {
+  checks: Check[];
+  /** Ids drawn red on the plan. */
+  bad: Set<string>;
+  /** Ids whose front clearance zone is blocked. */
+  badZones: Set<string>;
+  /** 0 none, 1 small, 2 floor cutting, 3 major replumbing (from the soil pipe distance). */
+  plumbing: 0 | 1 | 2 | 3;
+}
+
+export const nameOf = (it: PlacedItem) => (it.kind === "product" ? it.name : "Shower area");
+
+/** Things that stand on (or hang over) the floor and can clash: WCs, basins, vanities, tubs, the shower area. */
+export function isSolid(it: PlacedItem): boolean {
+  if (it.kind === "shower-area") return true;
+  if (it.category === "basin" && it.mount === "counter") return false; // sits on a vanity
+  return ["wc", "basin", "vanity", "bathtub"].includes(it.category);
+}
+
+/** Free floor wanted in front of a WC (750 x 600) or basin (max(w,700) x 600). */
+export function clearZone(it: PlacedItem): Rect | null {
+  if (it.kind !== "product") return null;
+  const spec =
+    it.category === "wc"
+      ? { w: 750, d: 600 }
+      : it.category === "basin" && it.mount !== "counter"
+        ? { w: Math.max(it.w, 700), d: 600 }
+        : it.category === "vanity"
+          ? { w: Math.max(it.w, 700), d: 600 }
+          : null;
+  if (!spec) return null;
+  return localRect(it, -spec.w / 2, it.d / 2, spec.w / 2, it.d / 2 + spec.d);
+}
+
+export function runChecks(plan: Plan): CheckResult {
+  const { room } = plan;
+  const checks: Check[] = [];
+  const bad = new Set<string>();
+  const badZones = new Set<string>();
+  let plumbing: CheckResult["plumbing"] = 0;
+  const add = (level: Level, text: string, ...ids: string[]) => {
+    checks.push({ level, text, ids });
+    if (level === "error") ids.forEach((i) => bad.add(i));
+  };
+
+  const solid = plan.items.filter(isSolid);
+
+  // 1. fits in the room, nothing overlaps
+  let fitOk = true;
+  for (const it of plan.items) {
+    if (!insideRoom(bbox(it), room)) {
+      add("error", `The ${nameOf(it)} is bigger than the room allows.`, it.id);
+      fitOk = false;
+    }
+  }
+  for (let i = 0; i < solid.length; i++)
+    for (let j = i + 1; j < solid.length; j++) {
+      const a = solid[i]!;
+      const b = solid[j]!;
+      if (overlap(bbox(a), bbox(b), 5)) {
+        add("error", `${nameOf(a)} and ${nameOf(b)} overlap.`, a.id, b.id);
+        fitOk = false;
+      }
+    }
+  if (fitOk && plan.items.length) add("ok", "Everything fits without overlapping.");
+
+  // 2. doors open fully; door and window don't share wall space
+  for (const door of plan.openings.filter((o) => o.type === "door")) {
+    const z = doorSwing(room, door).zone;
+    const hits = solid.filter((it) => overlap(z, bbox(it), 5));
+    for (const it of hits)
+      add("error", `The door can't open fully. It hits the ${nameOf(it)}.`, door.id, it.id);
+    if (!hits.length) add("ok", "Door opens fully.");
+  }
+  for (let i = 0; i < plan.openings.length; i++)
+    for (let j = i + 1; j < plan.openings.length; j++) {
+      const a = plan.openings[i]!;
+      const b = plan.openings[j]!;
+      if (a.wall !== b.wall) continue;
+      const sa = openingSpan(a);
+      const sb = openingSpan(b);
+      if (sa[0] < sb[1] && sb[0] < sa[1])
+        add("error", `The ${a.type} and ${b.type} overlap on the same wall.`, a.id, b.id);
+    }
+
+  // 3. 600 mm free in front of WCs and basins
+  let clearOk = true;
+  let anyZone = false;
+  for (const it of plan.items) {
+    const z = clearZone(it);
+    if (!z) continue;
+    anyZone = true;
+    const blocked =
+      !insideRoom(z, room) || solid.some((g) => g.id !== it.id && overlap(z, bbox(g), 5));
+    if (blocked) {
+      add("warn", `Less than 600 mm of free floor in front of the ${nameOf(it)}.`, it.id);
+      badZones.add(it.id);
+      clearOk = false;
+    }
+  }
+  if (anyZone && clearOk) add("ok", "600 mm of free floor in front of the WC and basin.");
+
+  // 4. shower size and drain
+  for (const sh of plan.items.filter((it) => it.kind === "shower-area")) {
+    const short = Math.min(sh.w, sh.d);
+    if (short < 800)
+      add(
+        "warn",
+        `Shower area is ${short} mm on its short side. 800 mm or more is comfortable.`,
+        sh.id,
+      );
+    if (plan.drain) {
+      if (contains(bbox(sh), [plan.drain.x, plan.drain.y]))
+        add("ok", "Shower drains into the existing floor drain.");
+      else {
+        add(
+          "warn",
+          "The floor drain is outside the shower. You will need a new drain point or a re-sloped floor.",
+          sh.id,
+        );
+        plumbing = Math.max(plumbing, 1) as CheckResult["plumbing"];
+      }
+    }
+  }
+  if (plan.drain) {
+    const dr: Rect = {
+      x0: plan.drain.x - 75,
+      y0: plan.drain.y - 75,
+      x1: plan.drain.x + 75,
+      y1: plan.drain.y + 75,
+    };
+    for (const it of plan.items)
+      if (
+        it.kind === "product" &&
+        (it.category === "wc" || it.category === "basin") &&
+        overlap(bbox(it), dr, 5)
+      )
+        add("warn", `The ${nameOf(it)} sits on top of the floor drain.`, it.id);
+  }
+
+  // 5. WC outlet vs the existing soil pipe
+  const sp = soilPoint(plan);
+  for (const wc of plan.items.filter((it) => it.kind === "product" && it.category === "wc")) {
+    if (!sp) break;
+    const outlet = toWorld(wc, 0, -wc.d / 2 + 80);
+    const dist = Math.round(Math.hypot(outlet[0] - sp[0], outlet[1] - sp[1]));
+    if (dist <= 500) add("ok", "WC sits on the existing soil pipe.");
+    else if (dist <= 1200) {
+      add(
+        "warn",
+        `WC outlet is ${dist} mm from the soil pipe. A short pipe extension is needed.`,
+        wc.id,
+      );
+      plumbing = Math.max(plumbing, 1) as CheckResult["plumbing"];
+    } else if (dist <= 2000) {
+      add(
+        "warn",
+        `WC outlet is ${dist} mm from the soil pipe. Needs a new floor pipe and some floor cutting.`,
+        wc.id,
+      );
+      plumbing = Math.max(plumbing, 2) as CheckResult["plumbing"];
+    } else {
+      add(
+        "warn",
+        `WC outlet is ${dist} mm from the soil pipe. This means major replumbing.`,
+        wc.id,
+      );
+      plumbing = 3;
+    }
+  }
+
+  return { checks, bad, badZones, plumbing };
+}

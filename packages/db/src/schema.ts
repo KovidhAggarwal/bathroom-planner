@@ -53,3 +53,13 @@ export const shopProducts = sqliteTable("shop_products", {
   hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
   shopNotes: text("shop_notes").notNull().default(""),
 });
+
+/** Customer designs. `data` is the whole Project JSON (validated by @bp/planner-core on the way in and out). */
+export const projects = sqliteTable("projects", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  customer: text("customer").notNull().default(""),
+  data: text("data", { mode: "json" }).notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
