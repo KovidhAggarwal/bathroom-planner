@@ -89,4 +89,4 @@ export function listPublicProducts(db: Db): PublicProduct[] {
     });
 }
 
-export { deleteProject, getProject, listProjects, saveProject } from "./projects";
+export { deleteProject, getProject, listProjects, saveProject, type SaveResult } from "./projects";

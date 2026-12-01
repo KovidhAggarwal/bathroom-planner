@@ -294,6 +294,7 @@ export function PlanPage() {
               : "Drag to move · R turns · PgUp/PgDn raise/lower · Delete removes · click a door in 3D to open it"}
           </span>
         </div>
+        <ConflictBar />
         <div className="flex min-h-0 flex-1">
           {view !== "3d" && (
             <div
@@ -367,6 +368,7 @@ function DesignPanel() {
     unsaved: "Not saved yet…",
     saving: "Saving…",
     error: `Not saved: ${saveError}`,
+    conflict: "Not saved: changed in another window",
   }[saveState];
   return (
     <section>
@@ -787,4 +789,49 @@ function SelectedPanel({ plan }: { plan: Plan }) {
       </p>
     </section>
   );
+}
+
+/** Shown when a save was refused because another window saved this design first. */
+function ConflictBar() {
+  const { conflict, notice, resolveConflict } = usePlanStore();
+  if (conflict) {
+    const when = new Date(conflict.updatedAt).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-sm">
+        <span className="font-semibold text-amber-900">
+          This design was changed in another window (saved at {when}).
+        </span>
+        <span className="text-amber-800">
+          Your latest changes are not saved yet. Which one to keep?
+        </span>
+        <button
+          className="rounded-md border border-amber-400 bg-white px-2.5 py-1 hover:bg-amber-100"
+          onClick={() => void resolveConflict("theirs")}
+        >
+          Use the other window&apos;s version
+        </button>
+        <button
+          className="rounded-md bg-amber-600 px-2.5 py-1 text-white hover:bg-amber-700"
+          onClick={() => {
+            if (
+              confirm("Keep your version? The changes made in the other window will be replaced.")
+            )
+              void resolveConflict("mine");
+          }}
+        >
+          Keep my version
+        </button>
+      </div>
+    );
+  }
+  if (notice)
+    return (
+      <div className="border-b border-blue-200 bg-blue-50 px-3 py-1.5 text-sm text-blue-900">
+        {notice}
+      </div>
+    );
+  return null;
 }

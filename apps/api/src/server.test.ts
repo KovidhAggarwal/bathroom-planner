@@ -83,10 +83,28 @@ describe("api", () => {
     const p = newProject("p1", "Sharma bathroom");
     const put = await app.inject({ method: "PUT", url: "/api/projects/p1", payload: p });
     expect(put.statusCode).toBe(200);
+    const saved = put.json();
     expect((await app.inject("/api/projects")).json()).toEqual([
-      { id: "p1", name: "Sharma bathroom", customer: "", updatedAt: p.updatedAt },
+      { id: "p1", name: "Sharma bathroom", customer: "", updatedAt: saved.updatedAt },
     ]);
-    expect((await app.inject("/api/projects/p1")).json()).toEqual(p);
+    expect((await app.inject("/api/projects/p1")).json()).toEqual(saved);
+
+    // two windows: A saves on top of `saved`, then B (also based on `saved`) gets 409 + A's version
+    const a = await app.inject({
+      method: "PUT",
+      url: "/api/projects/p1",
+      headers: { "if-match": saved.updatedAt },
+      payload: { ...saved, customer: "A" },
+    });
+    expect(a.statusCode).toBe(200);
+    const b = await app.inject({
+      method: "PUT",
+      url: "/api/projects/p1",
+      headers: { "if-match": saved.updatedAt },
+      payload: { ...saved, customer: "B" },
+    });
+    expect(b.statusCode).toBe(409);
+    expect(b.json().current.customer).toBe("A");
 
     const bad = await app.inject({
       method: "PUT",

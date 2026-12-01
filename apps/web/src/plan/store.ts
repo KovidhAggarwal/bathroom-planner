@@ -14,7 +14,7 @@ import {
   type Plan,
 } from "@bp/planner-core";
 
-export type SaveState = "saved" | "unsaved" | "saving" | "error";
+export type SaveState = "saved" | "unsaved" | "saving" | "error" | "conflict";
 type Meta = Omit<Project, "plan">;
 
 interface PlanStore {
@@ -26,6 +26,12 @@ interface PlanStore {
   projects: ProjectSummary[];
   /** Plan as it was when a drag started (so the whole drag is one undo step). */
   dragBase: Plan | null;
+  /** Server version (updatedAt) this screen's design is based on. Sent with every save. */
+  version: string | null;
+  /** Someone else's newer version, when a save was refused because of it. */
+  conflict: Project | null;
+  /** Short message shown for a few seconds (e.g. "updated from another window"). */
+  notice: string | null;
 
   /** Make a change that can be undone. */
   edit: (fn: (p: Plan) => Plan) => void;
@@ -41,11 +47,15 @@ interface PlanStore {
   open: (id: string) => Promise<void>;
   create: (name: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  save: () => Promise<void>;
+  /** Save now. `force` = no version check (used for "keep my version"). */
+  save: (force?: boolean) => Promise<void>;
+  /** After a conflict: take the other window's version, or keep mine (overwrites theirs). */
+  resolveConflict: (keep: "theirs" | "mine") => Promise<void>;
+  /** When the window comes back into view: pick up changes saved by another window. */
+  checkForOutsideChanges: () => Promise<void>;
 }
 
 const LAST_KEY = "bp.lastProject";
-const now = () => new Date().toISOString();
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);
@@ -57,7 +67,28 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const usePlanStore = create<PlanStore>((set, get) => {
-  const changed = (history: History<Plan>) => set({ history, saveState: "unsaved" });
+  // While a conflict is waiting for an answer, keep showing it (edits still work, saving waits).
+  const changed = (history: History<Plan>) =>
+    set({ history, saveState: get().saveState === "conflict" ? "conflict" : "unsaved" });
+  const load = (p: Project, extra: Partial<PlanStore> = {}) => {
+    const { plan, ...meta } = p;
+    set({
+      meta,
+      history: createHistory(plan),
+      version: p.updatedAt,
+      selectedId: null,
+      saveState: "saved",
+      saveError: null,
+      conflict: null,
+      ...extra,
+    });
+  };
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const notify = (notice: string) => {
+    clearTimeout(noticeTimer);
+    set({ notice });
+    noticeTimer = setTimeout(() => set({ notice: null }), 6000);
+  };
 
   return {
     meta: null,
@@ -67,6 +98,9 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     saveError: null,
     projects: [],
     dragBase: null,
+    version: null,
+    conflict: null,
+    notice: null,
 
     edit: (fn) => {
       const h = get().history;
@@ -101,33 +135,30 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     select: (id) => set({ selectedId: id }),
     setMeta: (patch) => {
       const m = get().meta;
-      if (m) set({ meta: { ...m, ...patch }, saveState: "unsaved" });
+      if (m)
+        set({
+          meta: { ...m, ...patch },
+          saveState: get().saveState === "conflict" ? "conflict" : "unsaved",
+        });
     },
 
     refreshList: async () => {
       set({ projects: ProjectSummary.array().parse(await api("/api/projects")) });
     },
     open: async (id) => {
-      const p = Project.parse(await api(`/api/projects/${encodeURIComponent(id)}`));
-      const { plan, ...meta } = p;
-      set({
-        meta,
-        history: createHistory(plan),
-        selectedId: null,
-        saveState: "saved",
-        saveError: null,
-      });
+      load(Project.parse(await api(`/api/projects/${encodeURIComponent(id)}`)));
       localStorage.setItem(LAST_KEY, id);
     },
     create: async (name) => {
       const p = newProject(crypto.randomUUID(), name);
-      await api(`/api/projects/${p.id}`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(p),
-      });
-      const { plan, ...meta } = p;
-      set({ meta, history: createHistory(plan), selectedId: null, saveState: "saved" });
+      const saved = Project.parse(
+        await api(`/api/projects/${p.id}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(p),
+        }),
+      );
+      load(saved);
       localStorage.setItem(LAST_KEY, p.id);
       await get().refreshList();
     },
@@ -139,27 +170,73 @@ export const usePlanStore = create<PlanStore>((set, get) => {
       }
       await get().refreshList();
     },
-    save: async () => {
-      const { meta, history } = get();
+    save: async (force = false) => {
+      const { meta, history, version } = get();
       if (!meta || !history) return;
-      const project: Project = { ...meta, plan: history.present, updatedAt: now() };
+      const project: Project = { ...meta, plan: history.present };
       set({ saveState: "saving" });
       try {
-        await api(`/api/projects/${meta.id}`, {
+        const r = await fetch(`/api/projects/${meta.id}`, {
           method: "PUT",
-          headers: { "content-type": "application/json" },
+          headers: {
+            "content-type": "application/json",
+            // optimistic locking: "I started from this version"
+            ...(version && !force ? { "if-match": version } : {}),
+          },
           body: JSON.stringify(project),
         });
-        // Only mark saved if nothing changed while saving.
-        if (get().history?.present === history.present && get().meta === meta)
-          set({
-            saveState: "saved",
-            saveError: null,
-            meta: { ...meta, updatedAt: project.updatedAt },
-          });
+        if (r.status === 409) {
+          const body = (await r.json()) as { current: unknown };
+          set({ saveState: "conflict", conflict: Project.parse(body.current), saveError: null });
+          return;
+        }
+        if (!r.ok) {
+          const body = (await r.json().catch(() => ({}))) as { error?: string };
+          throw new Error(body.error ?? `Server answered ${r.status}`);
+        }
+        const saved = Project.parse(await r.json());
+        // Always move to the new version; only say "saved" if nothing changed while saving.
+        const unchanged = get().history?.present === history.present && get().meta === meta;
+        const m = get().meta;
+        set({
+          version: saved.updatedAt,
+          meta: unchanged
+            ? { ...meta, updatedAt: saved.updatedAt }
+            : m && { ...m, updatedAt: saved.updatedAt },
+          saveState: unchanged ? "saved" : "unsaved",
+          saveError: null,
+        });
         void get().refreshList();
       } catch (e) {
         set({ saveState: "error", saveError: e instanceof Error ? e.message : String(e) });
+      }
+    },
+    resolveConflict: async (keep) => {
+      const theirs = get().conflict;
+      if (!theirs) return;
+      if (keep === "theirs") {
+        load(theirs);
+        notify("Showing the version from the other window.");
+        void get().refreshList();
+      } else {
+        set({ conflict: null, version: theirs.updatedAt });
+        await get().save(true);
+        if (get().saveState === "saved") notify("Your version is saved.");
+      }
+    },
+    checkForOutsideChanges: async () => {
+      const { meta, saveState, version } = get();
+      if (!meta || saveState !== "saved") return; // unsaved edits: the next save will catch it
+      const r = await fetch(`/api/projects/${encodeURIComponent(meta.id)}`);
+      if (r.status === 404) {
+        notify("This design was deleted in another window.");
+        return;
+      }
+      if (!r.ok) return;
+      const p = Project.parse(await r.json());
+      if (p.updatedAt !== version && get().saveState === "saved" && get().meta?.id === p.id) {
+        load(p);
+        notify("Updated with changes saved in another window.");
       }
     },
   };
@@ -202,3 +279,16 @@ usePlanStore.subscribe((s, prev) => {
   clearTimeout(timer);
   timer = setTimeout(() => void usePlanStore.getState().save(), 900);
 });
+
+// Coming back to this window (from Brave in another window, another tab...): pick up outside changes.
+if (typeof window !== "undefined") {
+  const check = () =>
+    void usePlanStore
+      .getState()
+      .checkForOutsideChanges()
+      .catch(() => {});
+  window.addEventListener("focus", check);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") check();
+  });
+}

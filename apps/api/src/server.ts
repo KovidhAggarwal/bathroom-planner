@@ -44,7 +44,15 @@ export async function buildServer({ db, dataDir, webDist }: ServerOptions) {
   app.put<{ Params: { id: string }; Body: unknown }>("/api/projects/:id", async (req, reply) => {
     const body = req.body as { id?: unknown } | null;
     if (!body || body.id !== req.params.id) return reply.code(400).send({ error: "Id mismatch" });
-    return saveProject(db, body);
+    // If-Match: the updatedAt this edit started from. A newer save in between -> 409 + that version.
+    const ifMatch = req.headers["if-match"];
+    const r = saveProject(
+      db,
+      body,
+      typeof ifMatch === "string" ? { expectedUpdatedAt: ifMatch } : {},
+    );
+    if (!r.ok) return reply.code(409).send({ error: "Changed elsewhere", current: r.current });
+    return r.project;
   });
   app.delete<{ Params: { id: string } }>("/api/projects/:id", async (req, reply) => {
     return deleteProject(db, req.params.id)
