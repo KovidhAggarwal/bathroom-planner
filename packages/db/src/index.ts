@@ -9,7 +9,9 @@ import * as schema from "./schema";
 export { schema };
 export type Db = BetterSQLite3Database<typeof schema>;
 
-const MIGRATIONS = fileURLToPath(new URL("../migrations", import.meta.url));
+// BP_MIGRATIONS: set by the desktop app, where the server runs as one bundled file.
+const MIGRATIONS =
+  process.env.BP_MIGRATIONS ?? fileURLToPath(new URL("../migrations", import.meta.url));
 
 /** Open (or create) a SQLite file and bring its tables up to date. Use ":memory:" in tests. */
 export function openDb(file: string): { db: Db; close: () => void } {
@@ -90,3 +92,44 @@ export function listPublicProducts(db: Db): PublicProduct[] {
 }
 
 export { deleteProject, getProject, listProjects, saveProject, type SaveResult } from "./projects";
+
+/**
+ * Desktop app start-up: copy the catalogue (products + models) from the seed database that ships
+ * with this version into the user's own database. Designs are never touched, and shop rows
+ * (prices, hidden) that already exist are kept; new products get the seed's shop row.
+ */
+export function refreshCatalogFrom(db: Db, seedFile: string): number {
+  // the seed sits read-only inside the installed app: open it as-is (it is already up to date)
+  const sqlite = new Database(seedFile, { readonly: true, fileMustExist: true });
+  const seed = { db: drizzle(sqlite, { schema }), close: () => sqlite.close() };
+  try {
+    const products = seed.db.select().from(schema.products).all();
+    const models = seed.db.select().from(schema.models).all();
+    const shop = seed.db.select().from(schema.shopProducts).all();
+    db.transaction((tx) => {
+      const keep = new Set(products.map((p) => p.id));
+      // products that left the catalogue: drop their rows (saved designs keep their own copy)
+      for (const old of tx.select({ id: schema.products.id }).from(schema.products).all()) {
+        if (keep.has(old.id)) continue;
+        tx.delete(schema.shopProducts).where(eq(schema.shopProducts.productId, old.id)).run();
+        tx.delete(schema.models).where(eq(schema.models.productId, old.id)).run();
+        tx.delete(schema.products).where(eq(schema.products.id, old.id)).run();
+      }
+      for (const p of products)
+        tx.insert(schema.products)
+          .values(p)
+          .onConflictDoUpdate({ target: schema.products.id, set: p })
+          .run();
+      for (const m of models)
+        tx.insert(schema.models)
+          .values(m)
+          .onConflictDoUpdate({ target: schema.models.productId, set: m })
+          .run();
+      for (const s of shop) tx.insert(schema.shopProducts).values(s).onConflictDoNothing().run();
+    });
+    return products.length;
+  } finally {
+    seed.close();
+  }
+}
+export * as auth from "./auth";

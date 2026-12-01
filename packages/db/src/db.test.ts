@@ -67,3 +67,34 @@ describe("db", () => {
     close();
   });
 });
+
+describe("refreshCatalogFrom", () => {
+  it("updates products from the shipped seed, keeps designs and shop rows", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { refreshCatalogFrom, saveProject } = await import("./index");
+    const { newProject } = await import("@bp/planner-core");
+    const seedFile = join(mkdtempSync(join(tmpdir(), "bp-seed-")), "seed.sqlite");
+    const seed = openDb(seedFile);
+    writeSeed(seed.db, [row("cera-a", "A"), row("cera-b", "B")]);
+    seed.close();
+
+    const { db, close } = openDb(":memory:");
+    writeSeed(db, [row("cera-a", "A"), row("cera-old", "OLD")]);
+    db.update(schema.shopProducts).set({ sellPrice: 1234 }).run();
+    saveProject(db, newProject("p1", "Design"));
+
+    expect(refreshCatalogFrom(db, seedFile)).toBe(2);
+    expect(
+      listPublicProducts(db)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual(["cera-a", "cera-b"]);
+    const prices = db.select().from(schema.shopProducts).all();
+    expect(prices.find((s) => s.productId === "cera-a")!.sellPrice).toBe(1234); // kept
+    expect(prices.find((s) => s.productId === "cera-old")).toBeUndefined();
+    expect(db.select().from(schema.projects).all()).toHaveLength(1);
+    close();
+  });
+});

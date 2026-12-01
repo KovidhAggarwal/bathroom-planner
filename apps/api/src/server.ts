@@ -17,12 +17,14 @@ export interface ServerOptions {
   db: Db;
   /** Folder holding models/ and photos/ (the importer's output). */
   dataDir: string;
+  /** Folder with models/ and photos/ if not inside dataDir (the desktop app ships them read-only). */
+  assetsDir?: string;
   /** Built web app to serve at / (optional; in dev Vite serves it). */
   webDist?: string;
 }
 
 /** The local API. Customer routes never include prices (they live in shop_products only). */
-export async function buildServer({ db, dataDir, webDist }: ServerOptions) {
+export async function buildServer({ db, dataDir, assetsDir = dataDir, webDist }: ServerOptions) {
   const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 });
 
   app.setErrorHandler((err, _req, reply) => {
@@ -106,12 +108,12 @@ export async function buildServer({ db, dataDir, webDist }: ServerOptions) {
   );
 
   await app.register(fastifyStatic, {
-    root: join(dataDir, "models"),
+    root: join(assetsDir, "models"),
     prefix: "/models/",
     maxAge: "1d",
   });
   await app.register(fastifyStatic, {
-    root: join(dataDir, "photos"),
+    root: join(assetsDir, "photos"),
     prefix: "/photos/",
     decorateReply: false,
     maxAge: "1d",

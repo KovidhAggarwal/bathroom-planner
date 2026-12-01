@@ -15,5 +15,11 @@ Reply to the user in plain, simple English.
 - Fitting heights are SUGGESTED values in `packages/planner-core/src/heights.ts` (not shop-approved yet).
 - Test in a separate design and delete it after: the user's own designs live in the same database.
 - Never expose prices on customer routes. Keep everything offline. Only MIT/Apache/BSD deps.
-- Decisions (1 Dec 2026): Tauri desktop app at the end (web first); "my shop first";
-  code on GitHub `KovidhAggarwal/bathroom-planner` (private).
+- Decisions (1 Dec 2026): "my shop first"; code on GitHub `KovidhAggarwal/bathroom-planner` (private).
+  Later the same day: make BOTH a desktop app (now) and a website (later, with sign-in; many shops
+  with subscriptions after that). `packages/db/src/auth.ts` is sign-in groundwork, not wired in yet.
+- Desktop app = `apps/desktop` (Tauri 2). `pnpm app:build` (needs Rust) bundles the API with
+  esbuild + ships node.exe; it starts the server on 127.0.0.1:47821 with data in
+  %APPDATA%\com.bathroomshop.planner and refreshes the catalogue from the shipped seed each start.
+  Installer: `apps/desktop/src-tauri/target/release/bundle/nsis/`. Installs run by Claude land in a
+  hidden per-app folder (the Claude app is sandboxed), so let the user run the installer.

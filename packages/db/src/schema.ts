@@ -63,3 +63,27 @@ export const projects = sqliteTable("projects", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+/**
+ * People who can sign in. For now everyone belongs to the one shop ("owner" can add staff);
+ * later each shop gets its own id here for many shops with subscriptions.
+ */
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  name: text("name").notNull().default(""),
+  /** scrypt: "scrypt$<salt hex>$<hash hex>" */
+  passwordHash: text("password_hash").notNull(),
+  role: text("role", { enum: ["owner", "staff"] }).notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+/** Signed-in browsers. Only a SHA-256 of the cookie token is stored. */
+export const sessions = sqliteTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+});

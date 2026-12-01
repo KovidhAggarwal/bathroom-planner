@@ -1,0 +1,15 @@
+{
+  "name": "@bp/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-app": "node scripts/prepare.mjs",
+    "app:dev": "node scripts/prepare.mjs && tauri dev",
+    "app:build": "node scripts/prepare.mjs && tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "esbuild": "^0.25.12"
+  }
+}

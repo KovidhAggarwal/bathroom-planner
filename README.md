@@ -19,6 +19,13 @@ Open <http://localhost:5173>.
 If the BathroomShop folder is somewhere else:
 `pnpm import:productdb -- --source "D:\path\to\BathroomShop"`.
 
+## Desktop app (Windows installer)
+
+Needs Rust (rustup) once on the build PC. Then `pnpm app:build` makes
+`apps/desktop/src-tauri/target/release/bundle/nsis/Bathroom Planner_<version>_x64-setup.exe`.
+The installed app keeps its own designs in `%APPDATA%\com.bathroomshop.planner`, separate from
+`data/` used by `pnpm dev`.
+
 ## Checks (CI runs the same)
 
 ```powershell
