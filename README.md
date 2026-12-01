@@ -10,7 +10,7 @@ Needs Node 22+ and pnpm 10 (`npm install -g pnpm@10`).
 
 ```powershell
 pnpm install
-pnpm import:productdb      # builds data/ from ..\BathroomShop\product-db (187 products)
+pnpm import:productdb      # builds data/ from ..\BathroomShop\product-db (230: Cera 87, Parryware 100, Jaquar 43)
 pnpm dev                   # API on :8790 + web app on :5173
 ```
 

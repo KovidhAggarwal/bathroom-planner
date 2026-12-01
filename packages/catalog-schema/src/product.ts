@@ -32,7 +32,7 @@ export type SizeMm = z.infer<typeof SizeMm>;
 
 /** A product as the customer may see it. No prices here: those live only in ShopProduct. */
 export const Product = z.object({
-  id: z.string().regex(/^[a-z]+-[a-z0-9]+$/), // e.g. "cera-s1060101"
+  id: z.string().regex(/^[a-z]+-[a-z0-9]+(?:-[a-z0-9]+)*$/), // "cera-s1060101", "jaquar-ars-wht-39751p180ufsmz"
   brand: Brand,
   code: z.string().min(1),
   name: z.string().min(1),

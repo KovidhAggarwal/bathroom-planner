@@ -28,6 +28,12 @@ describe("Product", () => {
   it("accepts a good product", () => {
     expect(Product.parse(good).code).toBe("S1060101");
   });
+  it("accepts Jaquar ids, whose codes contain dashes, and refuses bad ids", () => {
+    const j = { ...good, id: "jaquar-ars-wht-39751p180ufsmz", brand: "Jaquar" };
+    expect(Product.parse(j).id).toBe("jaquar-ars-wht-39751p180ufsmz");
+    for (const id of ["jaquar-", "jaquar--ars", "Jaquar-ars", "jaquar-ars-", "cera s1"])
+      expect(Product.safeParse({ ...good, id }).success).toBe(false);
+  });
   it("rejects zero sizes", () => {
     expect(Product.safeParse({ ...good, sizeMm: { w: 0, h: 1, d: 1 } }).success).toBe(false);
   });
