@@ -3,6 +3,14 @@ import { Category } from "@bp/catalog-schema";
 import {
   ROOM_LIMITS,
   addOpening,
+  addPartition,
+  canChangeHeight,
+  itemElevation,
+  raiseItem,
+  removePartition,
+  setElevation,
+  suggestedElevation,
+  updatePartition,
   addProduct,
   addShowerArea,
   nameOf,
@@ -24,6 +32,7 @@ import { CATEGORY_NAMES } from "../labels";
 import { useProducts } from "../useProducts";
 import { NumberField } from "./NumberField";
 import { PlanSvg } from "./PlanSvg";
+import { Room3D, type ViewMode } from "./Room3D";
 import { startPlanStore, usePlanStore } from "./store";
 
 const btn =
@@ -40,6 +49,20 @@ const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`
 export function PlanPage() {
   const s = usePlanStore();
   const [startError, setStartError] = useState<string | null>(null);
+  const [view, setView] = useState<"2d" | "3d" | "both">(
+    () => (localStorage.getItem("bp.view") as "2d" | "3d" | "both" | null) ?? "both",
+  );
+  const [mode, setMode] = useState<ViewMode>("orbit");
+  const products = useProducts();
+  const productMap = useMemo(
+    () => new Map(products.state === "ok" ? products.list.map((p) => [p.id, p]) : []),
+    [products],
+  );
+  const changeView = (v: "2d" | "3d" | "both") => {
+    setView(v);
+    localStorage.setItem("bp.view", v);
+    if (v === "2d") setMode("orbit");
+  };
 
   useEffect(() => {
     startPlanStore().catch((e: unknown) =>
@@ -70,6 +93,7 @@ export function PlanPage() {
       if (!id || !st.history) return;
       const isItem = st.history.present.items.some((i) => i.id === id);
       const isOpening = st.history.present.openings.some((o) => o.id === id);
+      const isPartition = st.history.present.partitions.some((pt) => pt.id === id);
       const step = e.shiftKey ? 100 : 10;
       const mv = {
         arrowleft: [-step, 0],
@@ -85,7 +109,12 @@ export function PlanPage() {
       } else if (isOpening && (k === "delete" || k === "backspace")) {
         st.edit((p) => removeOpening(p, id));
         st.select(null);
-      } else if (isItem && mv) st.edit((p) => nudgeItem(p, id, mv[0]!, mv[1]!));
+      } else if (isPartition && (k === "delete" || k === "backspace")) {
+        st.edit((p) => removePartition(p, id));
+        st.select(null);
+      } else if (isItem && (k === "pageup" || k === "pagedown"))
+        st.edit((p) => raiseItem(p, id, k === "pageup" ? 50 : -50));
+      else if (isItem && mv) st.edit((p) => nudgeItem(p, id, mv[0]!, mv[1]!));
       else return;
       e.preventDefault();
     };
@@ -169,6 +198,24 @@ export function PlanPage() {
             >
               + Shower area
             </button>
+            <button
+              className={btn}
+              onClick={() => addAndSelect((p, id) => addPartition(p, "glass", id), "glass")}
+            >
+              + Glass screen
+            </button>
+            <button
+              className={btn}
+              onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id), "wall")}
+            >
+              + Dividing wall
+            </button>
+            <button
+              className={btn}
+              onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id, 1200), "wall")}
+            >
+              + Half wall
+            </button>
             {!plan.soil && (
               <button
                 className={btn}
@@ -196,7 +243,7 @@ export function PlanPage() {
 
       {/* centre: the plan */}
       <main className="relative flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-1.5 border-b border-neutral-200 bg-white px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-neutral-200 bg-white px-3 py-1.5">
           <button
             className={btn}
             disabled={!s.history?.past.length}
@@ -213,12 +260,53 @@ export function PlanPage() {
           >
             ↷ Redo
           </button>
-          <span className="ml-auto text-xs text-neutral-500">
-            Drag to move · R rotates · arrows nudge (Shift = 10 cm) · Delete removes · grid 10 cm
+          <div className="ml-3 flex overflow-hidden rounded-md border border-neutral-300">
+            {(
+              [
+                ["2d", "2D plan"],
+                ["3d", "3D room"],
+                ["both", "Both"],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                onClick={() => changeView(v)}
+                className={`px-2.5 py-1 text-sm ${view === v ? "bg-neutral-800 text-white" : "bg-white hover:bg-neutral-100"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {view !== "2d" && (
+            <button
+              className={`${btn} ${mode === "walk" ? "bg-blue-600 text-white hover:bg-blue-700" : ""}`}
+              onClick={() => {
+                if (mode === "orbit") s.select(null); // arrows walk instead of moving an item
+                setMode(mode === "walk" ? "orbit" : "walk");
+              }}
+            >
+              {mode === "walk" ? "◀ Back to overview" : "🚶 Walk inside"}
+            </button>
+          )}
+          <span className="ml-auto min-w-0 truncate text-xs text-neutral-500">
+            {mode === "walk"
+              ? "W A S D or arrows to walk · drag to look · click a door to open or close it"
+              : "Drag to move · R turns · PgUp/PgDn raise/lower · Delete removes · click a door in 3D to open it"}
           </span>
         </div>
-        <div className="min-h-0 flex-1 bg-neutral-100">
-          <PlanSvg plan={plan} result={result} />
+        <div className="flex min-h-0 flex-1">
+          {view !== "3d" && (
+            <div
+              className={`min-h-0 bg-neutral-100 ${view === "both" ? "w-1/2 border-r border-neutral-200" : "flex-1"}`}
+            >
+              <PlanSvg plan={plan} result={result} />
+            </div>
+          )}
+          {view !== "2d" && (
+            <div className={`relative min-h-0 ${view === "both" ? "w-1/2" : "flex-1"}`}>
+              <Room3D plan={plan} result={result} products={productMap} mode={mode} />
+            </div>
+          )}
         </div>
       </main>
 
@@ -441,6 +529,40 @@ function SelectedPanel({ plan }: { plan: Plan }) {
             value={item.y}
             onCommit={(v) => edit((p) => setItemPosition(p, item.id, item.x, v))}
           />
+          {canChangeHeight(item) && (
+            <div className="rounded-md bg-neutral-50 p-2">
+              <NumberField
+                label="Height above floor"
+                value={itemElevation(item)}
+                min={-500}
+                max={plan.room.height}
+                onCommit={(v) => edit((p) => setElevation(p, item.id, v))}
+              />
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <button className={btn} onClick={() => edit((p) => raiseItem(p, item.id, 50))}>
+                  ▲ Up 5 cm
+                </button>
+                <button className={btn} onClick={() => edit((p) => raiseItem(p, item.id, -50))}>
+                  ▼ Down 5 cm
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-neutral-500">
+                {item.elevation === null ? (
+                  <>Suggested height, not yet approved by the shop.</>
+                ) : (
+                  <>
+                    Your height. Suggested: {suggestedElevation(item)} mm.{" "}
+                    <button
+                      className="underline"
+                      onClick={() => edit((p) => setElevation(p, item.id, null))}
+                    >
+                      Use suggested
+                    </button>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
           {item.kind === "shower-area" && (
             <>
               <NumberField
@@ -477,6 +599,80 @@ function SelectedPanel({ plan }: { plan: Plan }) {
             Remove
           </button>
         </div>
+      </section>
+    );
+
+  const partition = plan.partitions.find((pt) => pt.id === selectedId);
+  if (partition)
+    return (
+      <section>
+        <h3 className={h3}>Selected</h3>
+        <div className="text-[15px] font-semibold">
+          {partition.kind === "glass" ? "Glass screen" : "Dividing wall"}
+        </div>
+        <p className="text-xs text-neutral-500">Drag it along any wall on the plan.</p>
+        <div className="mt-2 space-y-1.5">
+          <label className="flex items-center justify-between text-sm">
+            <span className="text-neutral-600">From wall</span>
+            <select
+              className="rounded border border-neutral-300 px-1.5 py-0.5 text-sm"
+              value={partition.wall}
+              onChange={(e) =>
+                edit((p) => updatePartition(p, partition.id, { wall: e.target.value as WallSide }))
+              }
+            >
+              {WALLS.map((w) => (
+                <option key={w} value={w}>
+                  {WALL_NAMES[w]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <NumberField
+            label="Position along wall"
+            value={partition.pos}
+            onCommit={(v) => edit((p) => updatePartition(p, partition.id, { pos: v }))}
+          />
+          <NumberField
+            label="Length into room"
+            value={partition.length}
+            min={200}
+            onCommit={(v) => edit((p) => updatePartition(p, partition.id, { length: v }))}
+          />
+          <NumberField
+            label="Height"
+            value={partition.height}
+            min={300}
+            max={plan.room.height}
+            onCommit={(v) => edit((p) => updatePartition(p, partition.id, { height: v }))}
+          />
+        </div>
+        {partition.kind === "wall" && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[
+              ["Full", plan.room.height],
+              ["Half (1.2 m)", 1200],
+              ["Low (0.9 m)", 900],
+            ].map(([label, h]) => (
+              <button
+                key={label}
+                className={btn}
+                onClick={() => edit((p) => updatePartition(p, partition.id, { height: Number(h) }))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        <button
+          className={`${btn} mt-2 text-red-600`}
+          onClick={() => {
+            edit((p) => removePartition(p, partition.id));
+            select(null);
+          }}
+        >
+          Remove {partition.kind === "glass" ? "glass" : "wall"}
+        </button>
       </section>
     );
 

@@ -9,7 +9,9 @@ import {
   moveDrainTo,
   moveItem,
   moveOpeningTo,
+  movePartitionTo,
   moveSoilTo,
+  partitionRect,
   openingSpan,
   soilPoint,
   toWorld,
@@ -26,6 +28,7 @@ import { usePlanStore } from "./store";
 type Drag =
   | { kind: "item"; id: string; dx: number; dy: number }
   | { kind: "opening"; id: string }
+  | { kind: "partition"; id: string }
   | { kind: "soil" }
   | { kind: "drain" };
 
@@ -279,6 +282,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
     const p = toPlan(e);
     if (d.kind === "item") dragMove((pl) => moveItem(pl, d.id, p[0] - d.dx, p[1] - d.dy));
     else if (d.kind === "opening") dragMove((pl) => moveOpeningTo(pl, d.id, p));
+    else if (d.kind === "partition") dragMove((pl) => movePartitionTo(pl, d.id, p));
     else if (d.kind === "soil") dragMove((pl) => moveSoilTo(pl, p));
     else dragMove((pl) => moveDrainTo(pl, p));
   };
@@ -428,6 +432,42 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
             <text key={`l-${it.id}`} className="lbl" x={lx} y={ly}>
               {shortName(it)}
             </text>
+          );
+        })}
+
+        {/* glass screens and dividing walls */}
+        {plan.partitions.map((pt) => {
+          const r = partitionRect(room, pt);
+          const glass = pt.kind === "glass";
+          const half = pt.height < room.height - 10;
+          return (
+            <g
+              key={pt.id}
+              className={`cursor-move ${selCls(pt.id)}`}
+              onPointerDown={(e) => begin(e, { kind: "partition", id: pt.id }, pt.id)}
+            >
+              <rect
+                x={r.x0 - 60}
+                y={r.y0 - 60}
+                width={r.x1 - r.x0 + 120}
+                height={r.y1 - r.y0 + 120}
+                fill="transparent"
+              />
+              <rect
+                x={r.x0}
+                y={r.y0}
+                width={Math.max(r.x1 - r.x0, glass ? 20 : 0)}
+                height={Math.max(r.y1 - r.y0, glass ? 20 : 0)}
+                className={
+                  glass
+                    ? "fill-sky-300 stroke-sky-600"
+                    : half
+                      ? "fill-neutral-400 stroke-neutral-600"
+                      : "fill-neutral-600 stroke-neutral-800"
+                }
+                strokeWidth={glass ? 6 : 8}
+              />
+            </g>
           );
         })}
 

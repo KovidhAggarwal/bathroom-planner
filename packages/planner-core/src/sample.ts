@@ -29,6 +29,18 @@ export function samplePlan(): Plan {
     soil: { wall: "left", pos: 1500 },
     drain: { x: 300, y: 620 },
     items: [{ id: "shower-1", kind: "shower-area", x: 450, y: 450, w: 900, d: 900, rot: 0 }],
+    // glass screen on the shower's edge, like the prototype; remove it if not wanted
+    partitions: [
+      {
+        id: "glass-1",
+        kind: "glass",
+        wall: "top",
+        pos: 900,
+        length: 900,
+        height: 2000,
+        thickness: 10,
+      },
+    ],
   };
 }
 

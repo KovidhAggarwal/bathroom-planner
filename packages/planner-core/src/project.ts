@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Category, Mount } from "@bp/catalog-schema";
+import { Category, Mount, OriginRule } from "@bp/catalog-schema";
 
 /**
  * Plan coordinates, all in mm:
@@ -77,6 +77,15 @@ export const ProductItem = z.object({
   name: z.string(),
   category: Category,
   mount: Mount,
+  /** How the GLB's origin is defined (decides what "elevation" means). */
+  originRule: OriginRule.optional(),
+  /** Product height from the drawing, mm. */
+  h: z.number().positive().optional(),
+  /**
+   * Height of the model's Y=0 above the floor, mm (for a wall basin: its bottom edge; for a tap:
+   * the deck it stands on). null = use the suggested height for this kind of product.
+   */
+  elevation: z.number().min(-1000).max(4000).nullable().default(null),
 });
 export type ProductItem = z.infer<typeof ProductItem>;
 
@@ -88,12 +97,29 @@ export const PlacedItem = z.discriminatedUnion("kind", [ProductItem, ShowerArea]
 export type PlacedItem = z.infer<typeof PlacedItem>;
 
 /** What gets drawn and edited: the room and everything in it. */
+/**
+ * A glass screen or a dividing wall, standing out from one of the room's walls.
+ * `pos` = where it meets that wall (mm along it), `length` = how far it reaches into the room.
+ */
+export const Partition = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["glass", "wall"]),
+  wall: WallSide,
+  pos: z.number(),
+  length: z.number().min(200).max(8000),
+  /** Full height = room height; a half wall is about 1200, a low wall 900. */
+  height: z.number().min(300).max(4000),
+  thickness: z.number().min(6).max(300),
+});
+export type Partition = z.infer<typeof Partition>;
+
 export const Plan = z.object({
   room: Room,
   openings: z.array(Opening),
   soil: SoilPipe.nullable(),
   drain: FloorDrain.nullable(),
   items: z.array(PlacedItem),
+  partitions: z.array(Partition).default([]),
 });
 export type Plan = z.infer<typeof Plan>;
 

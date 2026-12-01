@@ -1,4 +1,4 @@
-import { soilPoint } from "./edit";
+import { partitionRect, soilPoint } from "./edit";
 import {
   bbox,
   contains,
@@ -107,6 +107,27 @@ export function runChecks(plan: Plan): CheckResult {
         add("error", `The ${a.type} and ${b.type} overlap on the same wall.`, a.id, b.id);
     }
 
+  // 2b. glass screens and dividing walls must not run into fittings or the door swing
+  for (const pt of plan.partitions) {
+    const r = partitionRect(room, pt);
+    const label = pt.kind === "glass" ? "glass screen" : "dividing wall";
+    let ok = true;
+    for (const it of solid) {
+      if (it.kind === "shower-area") continue; // a screen usually stands on the shower's edge
+      if (overlap(r, bbox(it), 2)) {
+        add("error", `The ${label} runs into the ${nameOf(it)}.`, pt.id, it.id);
+        ok = false;
+      }
+    }
+    for (const door of plan.openings.filter((o) => o.type === "door")) {
+      if (overlap(r, doorSwing(room, door).zone, 2)) {
+        add("error", `The ${label} blocks the door swing.`, pt.id, door.id);
+        ok = false;
+      }
+    }
+    if (ok) add("ok", `The ${label} is clear of the fittings and door.`);
+  }
+
   // 3. 600 mm free in front of WCs and basins
   let clearOk = true;
   let anyZone = false;
@@ -115,7 +136,9 @@ export function runChecks(plan: Plan): CheckResult {
     if (!z) continue;
     anyZone = true;
     const blocked =
-      !insideRoom(z, room) || solid.some((g) => g.id !== it.id && overlap(z, bbox(g), 5));
+      !insideRoom(z, room) ||
+      solid.some((g) => g.id !== it.id && overlap(z, bbox(g), 5)) ||
+      plan.partitions.some((pt) => overlap(z, partitionRect(room, pt), 5));
     if (blocked) {
       add("warn", `Less than 600 mm of free floor in front of the ${nameOf(it)}.`, it.id);
       badZones.add(it.id);

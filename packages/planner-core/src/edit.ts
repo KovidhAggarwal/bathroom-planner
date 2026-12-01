@@ -2,6 +2,9 @@ import type { Product } from "@bp/catalog-schema";
 import {
   ROT_FOR_WALL,
   bbox,
+  depthFrom,
+  wallPoint,
+  type Rect,
   clamp,
   inward,
   isHorizontal,
@@ -11,7 +14,8 @@ import {
   wallLength,
   type Vec,
 } from "./geometry";
-import type { Opening, PlacedItem, Plan, Room, Rotation, WallSide } from "./project";
+import { canChangeHeight, itemElevation } from "./heights";
+import type { Opening, Partition, PlacedItem, Plan, Room, Rotation, WallSide } from "./project";
 
 /**
  * Pure edit functions: each takes a Plan and returns a new Plan (the input is never changed).
@@ -57,6 +61,7 @@ export function clampPlan(plan: Plan): Plan {
         }
       : null,
     items: plan.items.map((it) => clampItem(room, it)),
+    partitions: plan.partitions.map((pt) => clampPartition(room, pt)),
   };
 }
 
@@ -154,7 +159,8 @@ export function footprintOf(p: Pick<Product, "sizeMm">): { w: number; d: number 
 /** Add a catalogue product: wall items go on the top wall's middle, others in the room's centre, then snap. */
 export function addProduct(
   plan: Plan,
-  p: Pick<Product, "id" | "code" | "name" | "category" | "mount" | "sizeMm">,
+  p: Pick<Product, "id" | "code" | "name" | "category" | "mount" | "sizeMm"> &
+    Partial<Pick<Product, "originRule">>,
   id: string,
 ): Plan {
   const { w, d } = footprintOf(p);
@@ -166,6 +172,9 @@ export function addProduct(
     name: p.name,
     category: p.category,
     mount: p.mount,
+    originRule: p.originRule,
+    h: p.sizeMm.h,
+    elevation: null,
     w,
     d,
     rot: 0,
@@ -253,4 +262,133 @@ export function soilPoint(plan: Plan): Vec | null {
     ? [pos, wall === "top" ? 0 : plan.room.length]
     : [wall === "left" ? 0 : plan.room.width, pos];
   return [base[0] + n[0] * 65, base[1] + n[1] * 65];
+}
+
+// ---- heights ----
+
+/** Set an item's height above the floor (mm), or null to go back to the suggested height. */
+export function setElevation(plan: Plan, id: string, elevation: number | null): Plan {
+  return mapItem(plan, id, (it) =>
+    canChangeHeight(it)
+      ? {
+          ...it,
+          elevation:
+            elevation === null ? null : clamp(Math.round(elevation), -500, plan.room.height),
+        }
+      : it,
+  );
+}
+
+/** Raise (+) or lower (-) an item by some mm. */
+export function raiseItem(plan: Plan, id: string, dy: number): Plan {
+  const it = plan.items.find((i) => i.id === id);
+  return it ? setElevation(plan, id, itemElevation(it) + dy) : plan;
+}
+
+/**
+ * Put a wall item on a wall at a spot (used when dragging in 3D): back flat on `wall`,
+ * centred `alongMm` along it, and optionally at a new height.
+ */
+export function placeOnWall(
+  plan: Plan,
+  id: string,
+  wall: WallSide,
+  alongMm: number,
+  elevation?: number,
+): Plan {
+  const { room } = plan;
+  let next = mapItem(plan, id, (it) => {
+    const flat = flushToWall(room, it, wall);
+    const moved = isHorizontal(wall) ? { ...flat, x: alongMm } : { ...flat, y: alongMm };
+    return clampItem(room, moved);
+  });
+  if (elevation !== undefined) next = setElevation(next, id, elevation);
+  return next;
+}
+
+// ---- glass screens and dividing walls ----
+
+/** Floor footprint of a glass screen or dividing wall. */
+export function partitionRect(room: Room, pt: Partition): Rect {
+  const n = inward(pt.wall);
+  const p = wallPoint(room, pt.wall, pt.pos);
+  const q: Vec = [p[0] + n[0] * pt.length, p[1] + n[1] * pt.length];
+  const t = pt.thickness / 2;
+  return {
+    x0: Math.min(p[0], q[0]) - (isHorizontal(pt.wall) ? t : 0),
+    y0: Math.min(p[1], q[1]) - (isHorizontal(pt.wall) ? 0 : t),
+    x1: Math.max(p[0], q[0]) + (isHorizontal(pt.wall) ? t : 0),
+    y1: Math.max(p[1], q[1]) + (isHorizontal(pt.wall) ? 0 : t),
+  };
+}
+
+export function clampPartition(room: Room, pt: Partition): Partition {
+  const len = wallLength(room, pt.wall);
+  return {
+    ...pt,
+    pos: clamp(r10(pt.pos), pt.thickness / 2, len - pt.thickness / 2),
+    length: clamp(r10(pt.length), 200, depthFrom(room, pt.wall)),
+    height: clamp(r10(pt.height), 300, room.height),
+  };
+}
+
+const mapPartition = (plan: Plan, id: string, fn: (p: Partition) => Partition): Plan => ({
+  ...plan,
+  partitions: plan.partitions.map((pt) => (pt.id === id ? clampPartition(plan.room, fn(pt)) : pt)),
+});
+
+/**
+ * Add a glass screen or dividing wall. It starts at the edge of the first shower area
+ * (splitting wet from dry, like the prototype), or in the middle of the top wall.
+ */
+export function addPartition(
+  plan: Plan,
+  kind: Partition["kind"],
+  id: string,
+  height?: number,
+): Plan {
+  const { room } = plan;
+  let wall: WallSide = "top";
+  let pos = room.width / 2;
+  let length = Math.min(1000, room.length - 300);
+  const sh = plan.items.find((i) => i.kind === "shower-area");
+  if (sh) {
+    const b = bbox(sh);
+    if (b.y0 < 30 || room.length - b.y1 < 30) {
+      wall = b.y0 < 30 ? "top" : "bottom";
+      pos = b.x1 + 30 < room.width ? b.x1 : b.x0;
+      length = b.y1 - b.y0;
+    } else if (b.x0 < 30 || room.width - b.x1 < 30) {
+      wall = b.x0 < 30 ? "left" : "right";
+      pos = b.y1 + 30 < room.length ? b.y1 : b.y0;
+      length = b.x1 - b.x0;
+    }
+  }
+  const pt: Partition = {
+    id,
+    kind,
+    wall,
+    pos,
+    length,
+    height: height ?? (kind === "glass" ? 2000 : room.height),
+    thickness: kind === "glass" ? 10 : 100,
+  };
+  return { ...plan, partitions: [...plan.partitions, clampPartition(room, pt)] };
+}
+
+export function movePartitionTo(plan: Plan, id: string, p: Vec): Plan {
+  const wall = nearestWall(plan.room, p);
+  return mapPartition(plan, id, (pt) => ({ ...pt, wall, pos: isHorizontal(wall) ? p[0] : p[1] }));
+}
+
+export function updatePartition(
+  plan: Plan,
+  id: string,
+  patch: Partial<Omit<Partition, "id" | "kind">>,
+): Plan {
+  return mapPartition(plan, id, (pt) => ({ ...pt, ...patch }));
+}
+
+export function removePartition(plan: Plan, id: string): Plan {
+  return { ...plan, partitions: plan.partitions.filter((pt) => pt.id !== id) };
 }
