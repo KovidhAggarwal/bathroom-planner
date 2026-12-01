@@ -26,6 +26,12 @@ Needs Rust (rustup) once on the build PC. Then `pnpm app:build` makes
 The installed app keeps its own designs in `%APPDATA%\com.bathroomshop.planner`, separate from
 `data/` used by `pnpm dev`.
 
+## Customer PDF
+
+"📄 PDF report" on the design screen downloads an A4 PDF: details, the 2D plan, two 3D views and
+the chosen products with photos, sizes and fitting heights. No prices. Built in the browser with
+jsPDF (MIT), so it works offline. Code: `apps/web/src/plan/report.ts` + `ReportButton.tsx`.
+
 ## Checks (CI runs the same)
 
 ```powershell

@@ -560,34 +560,13 @@ function WalkControls({ plan }: { plan: Plan }) {
 
 // ---------------- the scene ----------------
 
-function Scene({
-  plan,
-  result,
-  products,
-  mode,
-}: {
-  plan: Plan;
-  result: CheckResult;
-  products: Map<string, PublicProduct>;
-  mode: ViewMode;
-}) {
-  const { selectedId, selection, select } = usePlanStore();
-  const onDown = useDrag(plan, mode);
-  const three = useThree();
-  useEffect(() => {
-    // development only: lets automated browser tests drive the camera
-    if (import.meta.env.DEV) (window as unknown as { __bp3d?: unknown }).__bp3d = three;
-  }, [three]);
+/** Soft room lighting, the same for the live view and the report pictures. */
+function Lights({ plan, c }: { plan: Plan; c: ReturnType<typeof sceneColors> }) {
   const W = M(plan.room.width);
   const L = M(plan.room.length);
   const H = M(plan.room.height);
-  const sel = plan.items.find((i) => i.id === selectedId);
-  const c = sceneColors(useTheme((t) => t.dark));
-  const prod = (it: PlacedItem) => (it.kind === "product" ? products.get(it.productId) : undefined);
-
   return (
     <>
-      <color attach="background" args={[c.background]} />
       <hemisphereLight args={["#ffffff", "#8a8a8a", c.hemi]} />
       <directionalLight position={[W + 2, 4, L + 3]} intensity={c.sun} />
       <pointLight position={[W / 2, H - 0.2, L / 2]} intensity={c.lamp} distance={8} />
@@ -615,6 +594,38 @@ function Scene({
           scale={[2, 5, 1]}
         />
       </Environment>
+    </>
+  );
+}
+
+function Scene({
+  plan,
+  result,
+  products,
+  mode,
+}: {
+  plan: Plan;
+  result: CheckResult;
+  products: Map<string, PublicProduct>;
+  mode: ViewMode;
+}) {
+  const { selectedId, selection, select } = usePlanStore();
+  const onDown = useDrag(plan, mode);
+  const three = useThree();
+  useEffect(() => {
+    // development only: lets automated browser tests drive the camera
+    if (import.meta.env.DEV) (window as unknown as { __bp3d?: unknown }).__bp3d = three;
+  }, [three]);
+  const W = M(plan.room.width);
+  const L = M(plan.room.length);
+  const sel = plan.items.find((i) => i.id === selectedId);
+  const c = sceneColors(useTheme((t) => t.dark));
+  const prod = (it: PlacedItem) => (it.kind === "product" ? products.get(it.productId) : undefined);
+
+  return (
+    <>
+      <color attach="background" args={[c.background]} />
+      <Lights plan={plan} c={c} />
 
       <Floor plan={plan} color={c.floor} />
       <Walls plan={plan} mode={mode} color={c.wall} />
@@ -693,6 +704,111 @@ export function Room3D({
       }}
     >
       <Scene plan={plan} result={result} products={products} mode={mode} />
+    </Canvas>
+  );
+}
+
+// ---------------- pictures for the PDF report ----------------
+
+/** Two views from above, from opposite corners of the room. */
+function reportViews(plan: Plan) {
+  const W = M(plan.room.width);
+  const L = M(plan.room.length);
+  const H = M(plan.room.height);
+  const far = Math.max(W, L) * 1.05 + 1.0;
+  const target: [number, number, number] = [W / 2, 0.7, L / 2];
+  return [
+    { pos: [W / 2 + far * 0.45, H * 1.35, L + far * 0.8] as const, target },
+    { pos: [W / 2 - far * 0.45, H * 1.35, -far * 0.8] as const, target },
+  ];
+}
+
+/** Waits until every 3D model is loaded, lets the room settle, then takes the pictures. */
+function Shooter({ plan, onDone }: { plan: Plan; onDone: (jpegs: string[]) => void }) {
+  const { gl, scene, camera, advance } = useThree();
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    // Frames are drawn here by hand, not by the browser's animation timer: that timer stops
+    // when the window is in the background, and the PDF would never finish.
+    const t = setTimeout(() => {
+      const out: string[] = [];
+      let now = performance.now();
+      for (const v of reportViews(plan)) {
+        camera.position.set(...v.pos);
+        camera.lookAt(...v.target);
+        // doors and fading walls ease into place over a few frames
+        for (let i = 0; i < 45; i++) advance((now += 16));
+        gl.render(scene, camera);
+        out.push(gl.domElement.toDataURL("image/jpeg", 0.9));
+      }
+      done.current(out);
+    }, 100); // let the models that just loaded appear first
+    return () => clearTimeout(t);
+  }, [plan, gl, scene, camera, advance]);
+  return null;
+}
+
+function WaitForModels({ urls }: { urls: string[] }) {
+  useGLTF(urls, false);
+  return null;
+}
+
+/**
+ * An off-screen copy of the room (light colours, nothing selected) that photographs itself for
+ * the report and hands back JPEG pictures.
+ */
+export function RoomSnapshots({
+  plan,
+  products,
+  width,
+  height,
+  onDone,
+}: {
+  plan: Plan;
+  products: Map<string, PublicProduct>;
+  width: number;
+  height: number;
+  onDone: (jpegs: string[]) => void;
+}) {
+  const c = sceneColors(false);
+  const prod = (it: PlacedItem) => (it.kind === "product" ? products.get(it.productId) : undefined);
+  const urls = [
+    ...new Set(
+      plan.items.flatMap((it) => {
+        const p = prod(it);
+        return p ? [`/models/${p.model.file}`] : [];
+      }),
+    ),
+  ];
+  return (
+    <Canvas
+      frameloop="never"
+      dpr={1}
+      gl={{ preserveDrawingBuffer: true }}
+      style={{ width, height }}
+      camera={{ fov: 45, near: 0.02, far: 60 }}
+    >
+      <color attach="background" args={["#ecebe7"]} />
+      <Lights plan={plan} c={c} />
+      <Floor plan={plan} color={c.floor} />
+      <Walls plan={plan} mode="orbit" color={c.wall} />
+      {plan.openings.map((o) =>
+        o.type === "door" ? (
+          <Door key={o.id} plan={plan} o={o} mode="orbit" />
+        ) : (
+          <WindowGlass key={o.id} plan={plan} o={o} />
+        ),
+      )}
+      <Services plan={plan} />
+      <Partitions plan={plan} onDown={() => {}} />
+      {plan.items.map((it) => (
+        <Item3D key={it.id} it={it} product={prod(it)} onDown={() => {}} />
+      ))}
+      <Suspense fallback={null}>
+        {urls.length > 0 && <WaitForModels urls={urls} />}
+        <Shooter plan={plan} onDone={onDone} />
+      </Suspense>
     </Canvas>
   );
 }

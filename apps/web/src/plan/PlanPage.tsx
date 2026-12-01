@@ -40,6 +40,7 @@ import { PhotoView } from "./PhotoView";
 import { PlanSvg } from "./PlanSvg";
 import { SinkBuilder } from "./SinkBuilder";
 import { Room3D, type ViewMode } from "./Room3D";
+import { ReportButton } from "./ReportButton";
 import { startPlanStore, usePlanStore } from "./store";
 
 const btn =
@@ -295,6 +296,7 @@ export function PlanPage() {
           >
             {locked ? "🔒 Locked" : "🔓 Lock design"}
           </button>
+          <ReportButton plan={plan} result={result} products={productMap} className={btn} />
           <div className="ml-3 flex overflow-hidden rounded-md border border-neutral-300">
             {(
               [
