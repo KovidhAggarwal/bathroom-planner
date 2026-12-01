@@ -30,6 +30,7 @@ export function samplePlan(): Plan {
     drain: { x: 300, y: 620 },
     items: [{ id: "shower-1", kind: "shower-area", x: 450, y: 450, w: 900, d: 900, rot: 0 }],
     // glass screen on the shower's edge, like the prototype; remove it if not wanted
+    groups: [],
     partitions: [
       {
         id: "glass-1",

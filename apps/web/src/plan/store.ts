@@ -3,6 +3,9 @@ import {
   Project,
   ProjectSummary,
   alignItems,
+  applyGroups,
+  groupOf,
+  joinItems,
   canRedo,
   canUndo,
   createHistory,
@@ -115,7 +118,8 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     edit: (fn) => {
       const h = get().history;
       if (!h || get().meta?.locked) return; // locked designs can't change
-      const next = fn(h.present);
+      // joined units (a sink...) move together and stay fitted
+      const next = applyGroups(h.present, fn(h.present));
       if (next !== h.present) changed(push(h, next));
     },
     dragStart: () => {
@@ -123,13 +127,13 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     },
     dragMove: (fn) => {
       const h = get().history;
-      if (h && get().dragBase) set({ history: replace(h, fn(h.present)) });
+      if (h && get().dragBase) set({ history: replace(h, applyGroups(h.present, fn(h.present))) });
     },
     dragEnd: (fn) => {
       const { history: h, dragBase } = get();
       if (!h) return;
       if (!dragBase) return; // no drag was started (e.g. the design is locked)
-      const final = fn ? fn(h.present) : h.present;
+      const final = fn ? applyGroups(h.present, fn(h.present)) : h.present;
       set({ dragBase: null });
       if (JSON.stringify(final) === JSON.stringify(dragBase)) {
         set({ history: replace(h, dragBase) });
@@ -147,7 +151,11 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     },
     select: (id, additive = false) => {
       if (id === null) return set({ selectedId: null, selection: [] });
-      if (!additive) return set({ selectedId: id, selection: [id] });
+      if (!additive) {
+        // clicking any part of a joined unit selects the whole unit
+        const g = get().history ? groupOf(get().history!.present, id) : undefined;
+        return set({ selectedId: id, selection: g ? [...g.ids] : [id] });
+      }
       const cur = get().selection;
       const selection = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
       set({ selection, selectedId: selection[selection.length - 1] ?? null });
@@ -155,9 +163,10 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     alignSelected: () => {
       const { history, selection } = get();
       if (!history) return;
+      // line up AND join, so they keep fitting together when moved later
       const r = alignItems(history.present, selection);
-      get().edit(() => r.plan);
-      notify(r.message);
+      get().edit((p) => joinItems(p, selection, crypto.randomUUID()));
+      notify(`${r.message} They are now joined and move together.`);
     },
     showNotice: (msg) => notify(msg),
     setMeta: (patch) => {
@@ -274,11 +283,21 @@ export const usePlanStore = create<PlanStore>((set, get) => {
  * Runs once even if the screen mounts twice (React dev mode does that), so we never make two first designs.
  */
 let starting: Promise<void> | null = null;
+let startDone = false;
 export function startPlanStore(): Promise<void> {
-  starting ??= doStart().catch((e: unknown) => {
-    starting = null; // allow a retry
-    throw e;
-  });
+  // a finished start can run again if the design went away (e.g. the last one was deleted)
+  if (startDone && !usePlanStore.getState().meta) {
+    starting = null;
+    startDone = false;
+  }
+  starting ??= doStart()
+    .then(() => {
+      startDone = true;
+    })
+    .catch((e: unknown) => {
+      starting = null; // allow a retry
+      throw e;
+    });
   return starting;
 }
 async function doStart() {

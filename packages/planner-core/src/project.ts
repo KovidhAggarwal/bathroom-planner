@@ -115,6 +115,14 @@ export const Partition = z.object({
 });
 export type Partition = z.infer<typeof Partition>;
 
+/** Items joined into one unit (e.g. a sink: pedestal + basin + tap) that move together. */
+export const Group = z.object({
+  id: z.string().min(1),
+  kind: z.enum(["sink", "set"]),
+  ids: z.array(z.string()).min(2),
+});
+export type Group = z.infer<typeof Group>;
+
 export const Plan = z.object({
   room: Room,
   openings: z.array(Opening),
@@ -122,6 +130,7 @@ export const Plan = z.object({
   drain: FloorDrain.nullable(),
   items: z.array(PlacedItem),
   partitions: z.array(Partition).default([]),
+  groups: z.array(Group).default([]),
 });
 export type Plan = z.infer<typeof Plan>;
 

@@ -4,6 +4,9 @@ import {
   ROOM_LIMITS,
   addOpening,
   addPartition,
+  groupOf,
+  removeGroup,
+  unjoin,
   canChangeHeight,
   itemElevation,
   raiseItem,
@@ -32,6 +35,7 @@ import { CATEGORY_NAMES } from "../labels";
 import { useProducts } from "../useProducts";
 import { NumberField } from "./NumberField";
 import { PlanSvg } from "./PlanSvg";
+import { SinkBuilder } from "./SinkBuilder";
 import { Room3D, type ViewMode } from "./Room3D";
 import { startPlanStore, usePlanStore } from "./store";
 
@@ -48,6 +52,7 @@ const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`
 
 export function PlanPage() {
   const s = usePlanStore();
+  const noDesign = s.meta === null;
   const [startError, setStartError] = useState<string | null>(null);
   const [view, setView] = useState<"2d" | "3d" | "both">(
     () => (localStorage.getItem("bp.view") as "2d" | "3d" | "both" | null) ?? "both",
@@ -65,10 +70,12 @@ export function PlanPage() {
   };
 
   useEffect(() => {
-    startPlanStore().catch((e: unknown) =>
-      setStartError(e instanceof Error ? e.message : String(e)),
-    );
-  }, []);
+    // runs again if the design was dropped (e.g. after a live code reload), so it never gets stuck
+    if (noDesign)
+      startPlanStore().catch((e: unknown) =>
+        setStartError(e instanceof Error ? e.message : String(e)),
+      );
+  }, [noDesign]);
 
   // Keyboard: Ctrl+Z / Ctrl+Y, R rotate, Delete, arrows nudge (Shift = 100 mm), Esc
   useEffect(() => {
@@ -104,7 +111,8 @@ export function PlanPage() {
       if (k === "escape") st.select(null);
       else if (isItem && k === "r") st.edit((p) => rotateItem(p, id, e.shiftKey ? -90 : 90));
       else if (isItem && (k === "delete" || k === "backspace")) {
-        st.edit((p) => removeItem(p, id));
+        const g = groupOf(st.history.present, id);
+        st.edit((p) => (g ? removeGroup(p, g.id) : removeItem(p, id)));
         st.select(null);
       } else if (isOpening && (k === "delete" || k === "backspace")) {
         st.edit((p) => removeOpening(p, id));
@@ -241,6 +249,7 @@ export function PlanPage() {
               )}
             </div>
           </section>
+          <SinkSection />
           <ProductPicker />
         </fieldset>
       </aside>
@@ -536,6 +545,59 @@ function SelectedPanel({ plan }: { plan: Plan }) {
   const item = plan.items.find((i) => i.id === selectedId);
   const picked = plan.items.filter((i) => selection.includes(i.id) && i.kind === "product");
 
+  const group = selectedId ? groupOf(plan, selectedId) : undefined;
+  if (
+    group &&
+    group.ids.every((id) => selection.includes(id)) &&
+    selection.length === group.ids.length
+  )
+    return (
+      <section>
+        <h3 className={h3}>
+          {group.kind === "sink" ? "Sink" : "Joined unit"} · {group.ids.length} parts
+        </h3>
+        <ul className="mb-2 space-y-0.5 text-[13px]">
+          {plan.items
+            .filter((i) => group.ids.includes(i.id))
+            .map((i) => (
+              <li key={i.id} className="truncate">
+                • {nameOf(i)}
+              </li>
+            ))}
+        </ul>
+        <p className="mb-2 text-[11px] text-neutral-500">
+          The parts are joined: drag or turn any part (in 2D or 3D) and the whole unit moves, still
+          fitted together.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <button className={btn} onClick={() => edit((p) => rotateItem(p, selectedId!, -90))}>
+            ⟲ Turn left
+          </button>
+          <button className={btn} onClick={() => edit((p) => rotateItem(p, selectedId!, 90))}>
+            ⟳ Turn right
+          </button>
+          <button
+            className={btn}
+            onClick={() => {
+              edit((p) => unjoin(p, group.id));
+              select(selectedId);
+            }}
+          >
+            Unjoin
+          </button>
+          <button
+            className={`${btn} text-red-600`}
+            onClick={() => {
+              edit((p) => removeGroup(p, group.id));
+              select(null);
+            }}
+          >
+            Remove {group.kind === "sink" ? "sink" : "all"}
+          </button>
+        </div>
+      </section>
+    );
+
   if (selection.length >= 2)
     return (
       <section>
@@ -560,7 +622,7 @@ function SelectedPanel({ plan }: { plan: Plan }) {
           disabled={picked.length < 2}
           onClick={alignSelected}
         >
-          ⇅ Line up these {picked.length}
+          ⇅ Line up and join these {picked.length}
         </button>
         <p className="mt-1.5 text-[11px] text-neutral-500">
           Puts them on one wall, centred together, at matching heights: basin on the pedestal or
@@ -901,4 +963,23 @@ function ConflictBar() {
       </div>
     );
   return null;
+}
+
+function SinkSection() {
+  const [open, setOpen] = useState(false);
+  if (open) return <SinkBuilder onClose={() => setOpen(false)} />;
+  return (
+    <section>
+      <button
+        className="w-full rounded-md border border-blue-500/60 bg-blue-50 px-3 py-2 text-left text-sm hover:bg-blue-100"
+        onClick={() => setOpen(true)}
+      >
+        <div className="font-semibold">🚰 Build a sink</div>
+        <div className="text-[11px] text-neutral-500">
+          Pick a pedestal or vanity, a basin and a tap from pictures. They are added fitted together
+          and move as one.
+        </div>
+      </button>
+    </section>
+  );
 }

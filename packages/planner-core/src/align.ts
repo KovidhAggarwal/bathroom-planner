@@ -69,8 +69,13 @@ export function alignItems(plan: Plan, ids: string[]): AlignResult {
 
   // 1. anchor flat on its wall (or the nearest one)
   const wall = wallBehind(room, anchor0) ?? nearestWall(room, [anchor0.x, anchor0.y]);
-  const anchor = flushToWall(room, anchor0, wall) as ProductItem;
-  const along = isHorizontal(wall) ? anchor.x : anchor.y;
+  const flat = flushToWall(room, anchor0, wall) as ProductItem;
+  // keep the whole unit clear of the corners, so no part gets pushed off-centre
+  const wallLen = isHorizontal(wall) ? room.width : room.length;
+  const half = Math.max(...picked.map((i) => i.w / 2));
+  const rawAlong = isHorizontal(wall) ? flat.x : flat.y;
+  const along = Math.min(wallLen - half, Math.max(half, rawAlong));
+  const anchor = setAlong(flat, wall, along);
   const out = new Map<string, ProductItem>([[anchor.id, anchor]]);
 
   // 2. basin on the pedestal / vanity (or the anchor is the basin)
