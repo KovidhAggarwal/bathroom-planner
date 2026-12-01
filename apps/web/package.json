@@ -18,7 +18,8 @@
     "react-dom": "^19.0.0",
     "three": "^0.172.0",
     "zustand": "^5.0.2",
-    "@bp/planner-core": "workspace:*"
+    "@bp/planner-core": "workspace:*",
+    "@bp/photo-measure": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

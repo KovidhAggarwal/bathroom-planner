@@ -75,6 +75,9 @@ importers:
       '@bp/catalog-schema':
         specifier: workspace:*
         version: link:../../packages/catalog-schema
+      '@bp/photo-measure':
+        specifier: workspace:*
+        version: link:../../packages/photo-measure
       '@bp/planner-core':
         specifier: workspace:*
         version: link:../../packages/planner-core
@@ -162,6 +165,19 @@ importers:
       drizzle-kit:
         specifier: ^0.30.1
         version: 0.30.6
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)(lightningcss@1.33.0)
+
+  packages/photo-measure:
+    dependencies:
+      '@bp/planner-core':
+        specifier: workspace:*
+        version: link:../planner-core
+    devDependencies:
       typescript:
         specifier: ^5.7.2
         version: 5.9.3

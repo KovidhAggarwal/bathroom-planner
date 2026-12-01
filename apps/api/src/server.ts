@@ -1,6 +1,7 @@
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
-import { existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ZodError } from "zod";
 import {
@@ -55,10 +56,54 @@ export async function buildServer({ db, dataDir, webDist }: ServerOptions) {
     return r.project;
   });
   app.delete<{ Params: { id: string } }>("/api/projects/:id", async (req, reply) => {
-    return deleteProject(db, req.params.id)
-      ? { ok: true }
-      : reply.code(404).send({ error: "Not found" });
+    if (!deleteProject(db, req.params.id)) return reply.code(404).send({ error: "Not found" });
+    if (SAFE_ID.test(req.params.id))
+      rmSync(join(photoRoot, req.params.id), { recursive: true, force: true });
+    return { ok: true };
   });
+
+  // ---- customer photos (kept on this PC only, one folder per design) ----
+  const photoRoot = join(dataDir, "project-photos");
+  const SAFE_ID = /^[A-Za-z0-9-]{1,64}$/;
+  const SAFE_FILE = /^[A-Za-z0-9-]{1,64}\.(jpg|png|webp)$/;
+  const EXT: Record<string, string> = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+  };
+  app.addContentTypeParser(
+    ["image/jpeg", "image/png", "image/webp"],
+    { parseAs: "buffer", bodyLimit: 30 * 1024 * 1024 },
+    (_req, body, done) => done(null, body),
+  );
+  app.post<{ Params: { id: string }; Body: Buffer }>(
+    "/api/projects/:id/photos",
+    { bodyLimit: 30 * 1024 * 1024 },
+    async (req, reply) => {
+      const { id } = req.params;
+      if (!SAFE_ID.test(id) || !getProject(db, id))
+        return reply.code(404).send({ error: "No such design" });
+      const ext = EXT[String(req.headers["content-type"]).split(";")[0]!.trim()];
+      if (!ext || !Buffer.isBuffer(req.body) || !req.body.length)
+        return reply.code(400).send({ error: "Send a JPG, PNG or WebP photo" });
+      const file = `${randomUUID()}.${ext}`;
+      mkdirSync(join(photoRoot, id), { recursive: true });
+      writeFileSync(join(photoRoot, id, file), req.body);
+      return { file };
+    },
+  );
+  app.delete<{ Params: { id: string; file: string } }>(
+    "/api/projects/:id/photos/:file",
+    async (req, reply) => {
+      const { id, file } = req.params;
+      if (!SAFE_ID.test(id) || !SAFE_FILE.test(file))
+        return reply.code(400).send({ error: "Bad name" });
+      const f = join(photoRoot, id, file);
+      if (!existsSync(f)) return reply.code(404).send({ error: "Not found" });
+      unlinkSync(f);
+      return { ok: true };
+    },
+  );
 
   await app.register(fastifyStatic, {
     root: join(dataDir, "models"),
@@ -70,6 +115,12 @@ export async function buildServer({ db, dataDir, webDist }: ServerOptions) {
     prefix: "/photos/",
     decorateReply: false,
     maxAge: "1d",
+  });
+  mkdirSync(photoRoot, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: photoRoot,
+    prefix: "/project-photos/",
+    decorateReply: false,
   });
   if (webDist && existsSync(webDist)) {
     await app.register(fastifyStatic, { root: webDist, prefix: "/", decorateReply: false });

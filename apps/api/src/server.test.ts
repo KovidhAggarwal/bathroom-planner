@@ -120,4 +120,59 @@ describe("api", () => {
     await app.close();
     close();
   });
+
+  it("stores a design's photos on this PC, serves them, and refuses bad names", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "bp-api-"));
+    mkdirSync(join(dataDir, "models"));
+    mkdirSync(join(dataDir, "photos"));
+    const { db, close } = openDb(":memory:");
+    const app = await buildServer({ db, dataDir });
+    await app.inject({ method: "PUT", url: "/api/projects/p1", payload: newProject("p1", "x") });
+
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const up = await app.inject({
+      method: "POST",
+      url: "/api/projects/p1/photos",
+      headers: { "content-type": "image/jpeg" },
+      payload: jpg,
+    });
+    expect(up.statusCode).toBe(200);
+    const { file } = up.json();
+    expect(file).toMatch(/^[a-f0-9-]+\.jpg$/);
+    const got = await app.inject(`/project-photos/p1/${file}`);
+    expect(got.statusCode).toBe(200);
+    expect(got.rawPayload.equals(jpg)).toBe(true);
+
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/projects/nope/photos",
+          headers: { "content-type": "image/jpeg" },
+          payload: jpg,
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/projects/p1/photos",
+          headers: { "content-type": "text/plain" },
+          payload: "hi",
+        })
+      ).statusCode,
+    ).not.toBe(200);
+    expect(
+      (await app.inject({ method: "DELETE", url: "/api/projects/p1/photos/..%2F..%2Fx.jpg" }))
+        .statusCode,
+    ).toBe(400);
+
+    expect(
+      (await app.inject({ method: "DELETE", url: `/api/projects/p1/photos/${file}` })).statusCode,
+    ).toBe(200);
+    expect((await app.inject(`/project-photos/p1/${file}`)).statusCode).toBe(404);
+    await app.close();
+    close();
+  });
 });

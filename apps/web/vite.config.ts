@@ -9,7 +9,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": API, "/models": API, "/photos": API },
+    proxy: { "/api": API, "/models": API, "/photos": API, "/project-photos": API },
   },
   build: { chunkSizeWarningLimit: 2000 },
 });

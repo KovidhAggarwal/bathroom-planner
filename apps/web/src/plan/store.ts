@@ -39,6 +39,9 @@ interface PlanStore {
   conflict: Project | null;
   /** Short message shown for a few seconds (e.g. "updated from another window"). */
   notice: string | null;
+  /** Soil pipe and floor drain are fixed in real life; this switch allows correcting their position. */
+  pipesUnlocked: boolean;
+  setPipesUnlocked: (on: boolean) => void;
 
   /** Make a change that can be undone. */
   edit: (fn: (p: Plan) => Plan) => void;
@@ -49,7 +52,9 @@ interface PlanStore {
   redo: () => void;
   /** additive = Shift/Ctrl+click: add to / remove from the selection. */
   select: (id: string | null, additive?: boolean) => void;
-  setMeta: (patch: Partial<Pick<Meta, "name" | "customer" | "notes" | "locked">>) => void;
+  setMeta: (
+    patch: Partial<Pick<Meta, "name" | "customer" | "notes" | "locked" | "photos">>,
+  ) => void;
   /** Line up the selected products (pedestal + basin + tap, WC + health faucet...). */
   alignSelected: () => void;
   showNotice: (msg: string) => void;
@@ -114,6 +119,8 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     version: null,
     conflict: null,
     notice: null,
+    pipesUnlocked: false,
+    setPipesUnlocked: (on) => set({ pipesUnlocked: on }),
 
     edit: (fn) => {
       const h = get().history;

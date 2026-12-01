@@ -272,7 +272,10 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
       return;
     }
     select(id);
-    if (usePlanStore.getState().meta?.locked) return; // locked: select only
+    const st = usePlanStore.getState();
+    if (st.meta?.locked) return; // locked: select only
+    // the existing soil pipe and drain can't move in real life
+    if ((d.kind === "soil" || d.kind === "drain") && !st.pipesUnlocked) return;
     try {
       svgRef.current!.setPointerCapture(e.pointerId); // keep getting moves even off the plan
     } catch {
@@ -420,7 +423,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
         )}
         {plan.drain && (
           <text className="lbl-s" x={plan.drain.x} y={plan.drain.y + 125}>
-            DRAIN
+            DRAIN 🔒
           </text>
         )}
 
@@ -509,7 +512,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
             x={sp[0] + inward(plan.soil.wall)[0] * 170}
             y={sp[1] + inward(plan.soil.wall)[1] * 170}
           >
-            SOIL
+            SOIL 🔒
           </text>
         )}
 

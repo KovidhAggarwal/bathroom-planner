@@ -1,6 +1,7 @@
 import type { Product } from "@bp/catalog-schema";
 import {
   ROT_FOR_WALL,
+  wallBehind,
   bbox,
   depthFrom,
   wallPoint,
@@ -393,4 +394,49 @@ export function updatePartition(
 
 export function removePartition(plan: Plan, id: string): Plan {
   return { ...plan, partitions: plan.partitions.filter((pt) => pt.id !== id) };
+}
+
+// ---- swapping products ----
+
+/**
+ * Replace an item with another product in the same spot (e.g. a "WC (from photo)" stand-in with
+ * a real WC). Keeps its id (so joined units stay joined), position and turn; if it was flat on a
+ * wall it stays flat on that wall. The height goes back to the new product's suggestion.
+ */
+export function swapProduct(
+  plan: Plan,
+  id: string,
+  p: Pick<Product, "id" | "code" | "name" | "category" | "mount" | "sizeMm"> &
+    Partial<Pick<Product, "originRule" | "part">>,
+): Plan {
+  const { room } = plan;
+  return mapItem(plan, id, (old) => {
+    const wall = wallBehind(room, old, 30);
+    const { w, d } = footprintOf(p);
+    const next: PlacedItem = {
+      id: old.id,
+      kind: "product",
+      productId: p.id,
+      code: p.code,
+      name: p.name,
+      category: p.category,
+      mount: p.mount,
+      originRule: p.originRule,
+      part: p.part,
+      h: p.sizeMm.h,
+      elevation: null,
+      w,
+      d,
+      rot: old.rot,
+      x: old.x,
+      y: old.y,
+    };
+    if (!wall) return clampItem(room, next, false);
+    const flat = flushToWall(room, next, wall);
+    return clampItem(
+      room,
+      isHorizontal(wall) ? { ...flat, x: old.x } : { ...flat, y: old.y },
+      false,
+    );
+  });
 }

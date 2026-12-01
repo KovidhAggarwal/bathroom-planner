@@ -79,6 +79,8 @@ export const ProductItem = z.object({
   mount: Mount,
   /** How the GLB's origin is defined (decides what "elevation" means). */
   originRule: OriginRule.optional(),
+  /** A stand-in from a photo ("WC here"): the user still has to choose the real product. */
+  placeholder: z.boolean().optional(),
   /** Pedestal-only products are "pedestal" / "half-pedestal". */
   part: Part.optional(),
   /** Product height from the drawing, mm. */
@@ -134,6 +136,50 @@ export const Plan = z.object({
 });
 export type Plan = z.infer<typeof Plan>;
 
+/** A point on a photo, in the photo's own pixels. */
+export const PhotoPt = z.tuple([z.number(), z.number()]);
+export type PhotoPt = z.infer<typeof PhotoPt>;
+
+/**
+ * What the user (or later the detector) marked on one photo, to measure the room from it.
+ * Floor tiles of a known size give the scale; corners are far-left, far-right, near-right, near-left.
+ */
+export const PhotoMeasure = z.object({
+  tile: z.object({ w: z.number().min(50).max(3000), h: z.number().min(50).max(3000) }),
+  /** How many tiles across / down the 4 calibration taps cover. */
+  nx: z.number().int().min(1).max(20),
+  ny: z.number().int().min(1).max(20),
+  calib: z.array(PhotoPt).max(4),
+  corners: z.array(PhotoPt).max(4),
+  /** If the near corners are outside the photo: only the 2 far corners + this room length. */
+  nearVisible: z.boolean(),
+  lengthMm: z.number().min(800).max(8000),
+  marks: z
+    .object({
+      wc: z.array(PhotoPt).max(1),
+      basin: z.array(PhotoPt).max(1),
+      shower: z.array(PhotoPt).max(2),
+      door: z.array(PhotoPt).max(2),
+      window: z.array(PhotoPt).max(2),
+      drain: z.array(PhotoPt).max(1),
+      soil: z.array(PhotoPt).max(1),
+    })
+    .partial(),
+});
+export type PhotoMeasure = z.infer<typeof PhotoMeasure>;
+
+export const ProjectPhoto = z.object({
+  id: z.string().min(1),
+  /** File name in the project's photo folder on the local server. */
+  file: z.string().min(1),
+  name: z.string(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  addedAt: z.string(),
+  measure: PhotoMeasure.optional(),
+});
+export type ProjectPhoto = z.infer<typeof ProjectPhoto>;
+
 /** A customer's bathroom design, as saved. */
 export const Project = z.object({
   schemaVersion: z.literal(1),
@@ -143,6 +189,8 @@ export const Project = z.object({
   notes: z.string().max(5000),
   /** Locked designs can be looked at (2D, 3D, walk inside) but not changed. */
   locked: z.boolean().default(false),
+  /** The customer's photos of the bathroom (files live on the local server). */
+  photos: z.array(ProjectPhoto).default([]),
   plan: Plan,
   createdAt: z.string(), // ISO
   updatedAt: z.string(), // ISO

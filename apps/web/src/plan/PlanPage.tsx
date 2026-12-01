@@ -34,6 +34,8 @@ import { applyFilters, NO_FILTERS } from "../filters";
 import { CATEGORY_NAMES } from "../labels";
 import { useProducts } from "../useProducts";
 import { NumberField } from "./NumberField";
+import { ChooseProduct } from "./ChooseProduct";
+import { PhotoView } from "./PhotoView";
 import { PlanSvg } from "./PlanSvg";
 import { SinkBuilder } from "./SinkBuilder";
 import { Room3D, type ViewMode } from "./Room3D";
@@ -54,8 +56,8 @@ export function PlanPage() {
   const s = usePlanStore();
   const noDesign = s.meta === null;
   const [startError, setStartError] = useState<string | null>(null);
-  const [view, setView] = useState<"2d" | "3d" | "both">(
-    () => (localStorage.getItem("bp.view") as "2d" | "3d" | "both" | null) ?? "both",
+  const [view, setView] = useState<"2d" | "3d" | "both" | "photo">(
+    () => (localStorage.getItem("bp.view") as "2d" | "3d" | "both" | "photo" | null) ?? "both",
   );
   const [mode, setMode] = useState<ViewMode>("orbit");
   const products = useProducts();
@@ -63,7 +65,7 @@ export function PlanPage() {
     () => new Map(products.state === "ok" ? products.list.map((p) => [p.id, p]) : []),
     [products],
   );
-  const changeView = (v: "2d" | "3d" | "both") => {
+  const changeView = (v: "2d" | "3d" | "both" | "photo") => {
     setView(v);
     localStorage.setItem("bp.view", v);
     if (v === "2d") setMode("orbit");
@@ -293,6 +295,7 @@ export function PlanPage() {
                 ["2d", "2D plan"],
                 ["3d", "3D room"],
                 ["both", "Both"],
+                ["photo", "📷 Photo"],
               ] as const
             ).map(([v, label]) => (
               <button
@@ -304,7 +307,7 @@ export function PlanPage() {
               </button>
             ))}
           </div>
-          {view !== "2d" && (
+          {view !== "2d" && view !== "photo" && (
             <button
               className={`${btn} ${mode === "walk" ? "bg-blue-600 text-white hover:bg-blue-700" : ""}`}
               onClick={() => {
@@ -323,14 +326,19 @@ export function PlanPage() {
         </div>
         <ConflictBar />
         <div className="flex min-h-0 flex-1">
-          {view !== "3d" && (
+          {view === "photo" && (
+            <div className="min-h-0 flex-1">
+              <PhotoView onBuilt={() => changeView("both")} />
+            </div>
+          )}
+          {view !== "3d" && view !== "photo" && (
             <div
               className={`min-h-0 bg-neutral-100 ${view === "both" ? "w-1/2 border-r border-neutral-200" : "flex-1"}`}
             >
               <PlanSvg plan={plan} result={result} />
             </div>
           )}
-          {view !== "2d" && (
+          {view !== "2d" && view !== "photo" && (
             <div className={`relative min-h-0 ${view === "both" ? "w-1/2" : "flex-1"}`}>
               <Room3D plan={plan} result={result} products={productMap} mode={mode} />
             </div>
@@ -643,6 +651,7 @@ function SelectedPanel({ plan }: { plan: Plan }) {
         <p className="text-[11px] text-neutral-500">
           Tip: Shift+click more items (e.g. pedestal, basin, tap), then &quot;Line up&quot;.
         </p>
+        {item.kind === "product" && <SwapBox item={item} />}
         {item.kind === "product" && (
           <div className="text-xs text-neutral-500">
             {item.code} · {CATEGORY_NAMES[item.category]} · {item.mount} · {item.w} W × {item.d} D
@@ -888,28 +897,7 @@ function SelectedPanel({ plan }: { plan: Plan }) {
       </section>
     );
 
-  if (selectedId === "soil" || selectedId === "drain")
-    return (
-      <section>
-        <h3 className={h3}>Selected</h3>
-        <div className="text-[15px] font-semibold">
-          {selectedId === "soil" ? "Existing soil pipe" : "Existing floor drain"}
-        </div>
-        <p className="mt-1 text-xs text-neutral-500">
-          Drag it to where it is in the real bathroom. The checks use it to judge plumbing work.
-        </p>
-        <button
-          className={`${btn} mt-2 text-red-600`}
-          onClick={() => {
-            edit((p) => (selectedId === "soil" ? { ...p, soil: null } : { ...p, drain: null }));
-            select(null);
-          }}
-        >
-          Remove
-        </button>
-      </section>
-    );
-
+  if (selectedId === "soil" || selectedId === "drain") return <FixedPipePanel which={selectedId} />;
   return (
     <section>
       <h3 className={h3}>Selected</h3>
@@ -981,5 +969,65 @@ function SinkSection() {
         </div>
       </button>
     </section>
+  );
+}
+
+/** The existing soil pipe / floor drain: fixed in real life, so locked unless the user switches it on. */
+function FixedPipePanel({ which }: { which: "soil" | "drain" }) {
+  const { edit, select, pipesUnlocked, setPipesUnlocked } = usePlanStore();
+  return (
+    <section>
+      <h3 className={h3}>Selected</h3>
+      <div className="text-[15px] font-semibold">
+        {which === "soil" ? "Existing soil pipe" : "Existing floor drain"} 🔒
+      </div>
+      <p className="mt-1 text-xs text-neutral-500">
+        Fixed: it can&apos;t move in the real bathroom. The checks use it to judge plumbing work
+        when the WC or shower is placed away from it.
+      </p>
+      <label className="mt-2 flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={pipesUnlocked}
+          onChange={(e) => setPipesUnlocked(e.target.checked)}
+        />
+        Move fixed pipes (only to correct a wrong position)
+      </label>
+      {pipesUnlocked && (
+        <button
+          className={`${btn} mt-2 text-red-600`}
+          onClick={() => {
+            edit((p) => (which === "soil" ? { ...p, soil: null } : { ...p, drain: null }));
+            select(null);
+          }}
+        >
+          Remove
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Stand-ins from a photo ask for the real product; any product can be swapped in place. */
+function SwapBox({ item }: { item: import("@bp/planner-core").ProductItem }) {
+  const [open, setOpen] = useState(false);
+  if (item.placeholder)
+    return (
+      <div className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-2">
+        <div className="text-[13px] font-semibold text-amber-900">
+          Stand-in from the photo: choose the real product
+        </div>
+        <ChooseProduct itemId={item.id} category={item.category} />
+      </div>
+    );
+  return (
+    <div className="mt-2">
+      <button className="text-xs text-blue-600 underline" onClick={() => setOpen((v) => !v)}>
+        {open ? "Close" : "Swap for another product (same spot)"}
+      </button>
+      {open && (
+        <ChooseProduct itemId={item.id} category={item.category} onDone={() => setOpen(false)} />
+      )}
+    </div>
   );
 }

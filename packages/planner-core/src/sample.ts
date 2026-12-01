@@ -53,6 +53,7 @@ export function newProject(id: string, name: string, now = new Date().toISOStrin
     customer: "",
     notes: "",
     locked: false,
+    photos: [],
     plan: samplePlan(),
     createdAt: now,
     updatedAt: now,

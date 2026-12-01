@@ -18,6 +18,7 @@ import {
   suggestedElevation,
   updateRoom,
   wallBehind,
+  swapProduct,
 } from "./index";
 
 const TOWEL_RAIL = {
@@ -175,5 +176,26 @@ describe("glass screens and dividing walls", () => {
     const { partitions: _drop, ...old } = samplePlan();
     void _drop;
     expect(Plan.parse(old).partitions).toEqual([]);
+  });
+});
+
+describe("swapProduct", () => {
+  it("replaces a stand-in with a real product on the same wall spot", () => {
+    let plan = addProduct(samplePlan(), WALL_BASIN, "b1");
+    plan = placeOnWall(plan, "b1", "right", 1500);
+    const ph = { ...plan.items.find((i) => i.id === "b1")!, placeholder: true };
+    plan = { ...plan, items: plan.items.map((i) => (i.id === "b1" ? ph : i)) };
+    const BIG = {
+      ...WALL_BASIN,
+      id: "cera-big",
+      code: "BIG",
+      name: "Big basin",
+      sizeMm: { w: 600, h: 200, d: 480 },
+    };
+    plan = swapProduct(plan, "b1", BIG);
+    const b = item(plan, "b1");
+    expect(b).toMatchObject({ productId: "cera-big", w: 600, d: 480, y: 1500 });
+    expect("placeholder" in b && b.placeholder).toBeFalsy();
+    expect(wallBehind(plan.room, b)).toBe("right");
   });
 });
