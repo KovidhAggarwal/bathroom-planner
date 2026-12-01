@@ -32,6 +32,8 @@ const IMG = { width: 3000, height: 4000 };
 
 function measure(over: Partial<PhotoMeasure> = {}): PhotoMeasure {
   return {
+    mode: "floor",
+    wallEnds: [],
     tile: { w: 600, h: 600 },
     nx: 2,
     ny: 2,

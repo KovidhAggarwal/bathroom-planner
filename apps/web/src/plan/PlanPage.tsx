@@ -153,108 +153,113 @@ export function PlanPage() {
   return (
     <div className="flex h-full">
       {/* left: design, room, add things */}
-      <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-r border-neutral-200 bg-white p-3.5">
-        <DesignPanel />
-        {/* a locked design can't be changed: everything below is switched off */}
-        <fieldset disabled={locked} className={`space-y-5 ${locked ? "opacity-50" : ""}`}>
-          <section>
-            <h3 className={h3}>Room (inside size)</h3>
-            <div className="space-y-1.5">
-              <NumberField
-                label="Width (left to right)"
-                value={plan.room.width}
-                min={ROOM_LIMITS.width[0]}
-                max={ROOM_LIMITS.width[1]}
-                onCommit={(v) => s.edit((p) => updateRoom(p, { width: v }))}
-              />
-              <NumberField
-                label="Length (top to bottom)"
-                value={plan.room.length}
-                min={ROOM_LIMITS.length[0]}
-                max={ROOM_LIMITS.length[1]}
-                onCommit={(v) => s.edit((p) => updateRoom(p, { length: v }))}
-              />
-              <NumberField
-                label="Ceiling height"
-                value={plan.room.height}
-                min={ROOM_LIMITS.height[0]}
-                max={ROOM_LIMITS.height[1]}
-                onCommit={(v) => s.edit((p) => updateRoom(p, { height: v }))}
-              />
-              <NumberField
-                label="Wall thickness"
-                value={plan.room.wallThickness}
-                min={ROOM_LIMITS.wallThickness[0]}
-                max={ROOM_LIMITS.wallThickness[1]}
-                onCommit={(v) => s.edit((p) => updateRoom(p, { wallThickness: v }))}
-              />
-            </div>
-          </section>
-          <section>
-            <h3 className={h3}>Add to the room</h3>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                className={btn}
-                onClick={() => addAndSelect((p, id) => addOpening(p, "door", id), "door")}
-              >
-                + Door
-              </button>
-              <button
-                className={btn}
-                onClick={() => addAndSelect((p, id) => addOpening(p, "window", id), "window")}
-              >
-                + Window
-              </button>
-              <button
-                className={btn}
-                onClick={() => addAndSelect((p, id) => addShowerArea(p, id), "shower")}
-              >
-                + Shower area
-              </button>
-              <button
-                className={btn}
-                onClick={() => addAndSelect((p, id) => addPartition(p, "glass", id), "glass")}
-              >
-                + Glass screen
-              </button>
-              <button
-                className={btn}
-                onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id), "wall")}
-              >
-                + Dividing wall
-              </button>
-              <button
-                className={btn}
-                onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id, 1200), "wall")}
-              >
-                + Half wall
-              </button>
-              {!plan.soil && (
+      {view !== "photo" && (
+        <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-r border-neutral-200 bg-white p-3.5">
+          <DesignPanel />
+          {/* a locked design can't be changed: everything below is switched off */}
+          <fieldset disabled={locked} className={`space-y-5 ${locked ? "opacity-50" : ""}`}>
+            <section>
+              <h3 className={h3}>Room (inside size)</h3>
+              <div className="space-y-1.5">
+                <NumberField
+                  label="Width (left to right)"
+                  value={plan.room.width}
+                  min={ROOM_LIMITS.width[0]}
+                  max={ROOM_LIMITS.width[1]}
+                  onCommit={(v) => s.edit((p) => updateRoom(p, { width: v }))}
+                />
+                <NumberField
+                  label="Length (top to bottom)"
+                  value={plan.room.length}
+                  min={ROOM_LIMITS.length[0]}
+                  max={ROOM_LIMITS.length[1]}
+                  onCommit={(v) => s.edit((p) => updateRoom(p, { length: v }))}
+                />
+                <NumberField
+                  label="Ceiling height"
+                  value={plan.room.height}
+                  min={ROOM_LIMITS.height[0]}
+                  max={ROOM_LIMITS.height[1]}
+                  onCommit={(v) => s.edit((p) => updateRoom(p, { height: v }))}
+                />
+                <NumberField
+                  label="Wall thickness"
+                  value={plan.room.wallThickness}
+                  min={ROOM_LIMITS.wallThickness[0]}
+                  max={ROOM_LIMITS.wallThickness[1]}
+                  onCommit={(v) => s.edit((p) => updateRoom(p, { wallThickness: v }))}
+                />
+              </div>
+            </section>
+            <section>
+              <h3 className={h3}>Add to the room</h3>
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   className={btn}
-                  onClick={() =>
-                    s.edit((p) => ({ ...p, soil: { wall: "left", pos: p.room.length / 2 } }))
-                  }
+                  onClick={() => addAndSelect((p, id) => addOpening(p, "door", id), "door")}
                 >
-                  + Soil pipe
+                  + Door
                 </button>
-              )}
-              {!plan.drain && (
                 <button
                   className={btn}
-                  onClick={() =>
-                    s.edit((p) => ({ ...p, drain: { x: p.room.width / 2, y: p.room.length / 2 } }))
-                  }
+                  onClick={() => addAndSelect((p, id) => addOpening(p, "window", id), "window")}
                 >
-                  + Floor drain
+                  + Window
                 </button>
-              )}
-            </div>
-          </section>
-          <SinkSection />
-          <ProductPicker />
-        </fieldset>
-      </aside>
+                <button
+                  className={btn}
+                  onClick={() => addAndSelect((p, id) => addShowerArea(p, id), "shower")}
+                >
+                  + Shower area
+                </button>
+                <button
+                  className={btn}
+                  onClick={() => addAndSelect((p, id) => addPartition(p, "glass", id), "glass")}
+                >
+                  + Glass screen
+                </button>
+                <button
+                  className={btn}
+                  onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id), "wall")}
+                >
+                  + Dividing wall
+                </button>
+                <button
+                  className={btn}
+                  onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id, 1200), "wall")}
+                >
+                  + Half wall
+                </button>
+                {!plan.soil && (
+                  <button
+                    className={btn}
+                    onClick={() =>
+                      s.edit((p) => ({ ...p, soil: { wall: "left", pos: p.room.length / 2 } }))
+                    }
+                  >
+                    + Soil pipe
+                  </button>
+                )}
+                {!plan.drain && (
+                  <button
+                    className={btn}
+                    onClick={() =>
+                      s.edit((p) => ({
+                        ...p,
+                        drain: { x: p.room.width / 2, y: p.room.length / 2 },
+                      }))
+                    }
+                  >
+                    + Floor drain
+                  </button>
+                )}
+              </div>
+            </section>
+            <SinkSection />
+            <ProductPicker />
+          </fieldset>
+        </aside>
+      )}
 
       {/* centre: the plan */}
       <main className="relative flex min-w-0 flex-1 flex-col">
@@ -347,42 +352,46 @@ export function PlanPage() {
       </main>
 
       {/* right: selected thing + checks */}
-      <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-l border-neutral-200 bg-white p-3.5">
-        <fieldset disabled={locked}>
-          <SelectedPanel plan={plan} />
-        </fieldset>
-        <section>
-          <h3 className={h3}>
-            Layout checks{" "}
-            <span className={errors ? "text-red-600" : warns ? "text-amber-600" : "text-green-600"}>
-              ·{" "}
-              {errors
-                ? `${errors} problem${errors > 1 ? "s" : ""}`
-                : warns
-                  ? `${warns} to look at`
-                  : "all good"}
-            </span>
-          </h3>
-          <ul className="space-y-1">
-            {result.checks
-              .slice()
-              .sort((a, b) => order(a.level) - order(b.level))
-              .map((c, i) => (
-                <li
-                  key={i}
-                  onClick={() => c.ids[0] && s.select(c.ids[0])}
-                  className={`flex gap-2 rounded px-1.5 py-1 text-[13px] ${c.ids.length ? "cursor-pointer hover:bg-neutral-50" : ""}`}
-                >
-                  <span
-                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.level === "error" ? "bg-red-600" : c.level === "warn" ? "bg-amber-500" : "bg-green-500"}`}
-                  />
-                  {c.text}
-                </li>
-              ))}
-          </ul>
-          <p className="mt-2 text-[11px] text-neutral-400">Rules of thumb, not building code.</p>
-        </section>
-      </aside>
+      {view !== "photo" && (
+        <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-l border-neutral-200 bg-white p-3.5">
+          <fieldset disabled={locked}>
+            <SelectedPanel plan={plan} />
+          </fieldset>
+          <section>
+            <h3 className={h3}>
+              Layout checks{" "}
+              <span
+                className={errors ? "text-red-600" : warns ? "text-amber-600" : "text-green-600"}
+              >
+                ·{" "}
+                {errors
+                  ? `${errors} problem${errors > 1 ? "s" : ""}`
+                  : warns
+                    ? `${warns} to look at`
+                    : "all good"}
+              </span>
+            </h3>
+            <ul className="space-y-1">
+              {result.checks
+                .slice()
+                .sort((a, b) => order(a.level) - order(b.level))
+                .map((c, i) => (
+                  <li
+                    key={i}
+                    onClick={() => c.ids[0] && s.select(c.ids[0])}
+                    className={`flex gap-2 rounded px-1.5 py-1 text-[13px] ${c.ids.length ? "cursor-pointer hover:bg-neutral-50" : ""}`}
+                  >
+                    <span
+                      className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.level === "error" ? "bg-red-600" : c.level === "warn" ? "bg-amber-500" : "bg-green-500"}`}
+                    />
+                    {c.text}
+                  </li>
+                ))}
+            </ul>
+            <p className="mt-2 text-[11px] text-neutral-400">Rules of thumb, not building code.</p>
+          </section>
+        </aside>
+      )}
     </div>
   );
 }

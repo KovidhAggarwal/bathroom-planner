@@ -1,6 +1,13 @@
 import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
-import type { PhotoMeasure, PhotoPt, ProjectPhoto } from "@bp/planner-core";
-import { applyH, measurePhoto, planFromPhoto, solveFloor } from "@bp/photo-measure";
+import type { PhotoMeasure, PhotoPt, ProjectPhoto, WallSide } from "@bp/planner-core";
+import {
+  applyH,
+  measurePhoto,
+  measureWall,
+  planFromPhotos,
+  solveFloor,
+  solveWall,
+} from "@bp/photo-measure";
 import { usePlanStore } from "./store";
 
 /**
@@ -11,7 +18,7 @@ import { usePlanStore } from "./store";
  * then "Build plan" turns it into the design. Photos stay on this PC.
  */
 
-type Mode = "calib" | "corners" | keyof PhotoMeasure["marks"];
+type Mode = "calib" | "corners" | "ends" | keyof PhotoMeasure["marks"];
 
 const MARKS: {
   key: keyof PhotoMeasure["marks"];
@@ -19,6 +26,8 @@ const MARKS: {
   n: number;
   color: string;
   hint: string;
+  /** what to tap in wall mode; missing = not used on wall photos */
+  wallHint?: string;
 }[] = [
   {
     key: "wc",
@@ -26,6 +35,7 @@ const MARKS: {
     n: 1,
     color: "#f59e0b",
     hint: "Tap the middle of the WC where it meets the floor.",
+    wallHint: "Tap where the WC touches the wall, at the floor, in its middle.",
   },
   {
     key: "basin",
@@ -33,6 +43,8 @@ const MARKS: {
     n: 1,
     color: "#22c55e",
     hint: "Tap the floor right under the middle of the basin.",
+    wallHint:
+      "Tap the top of the basin rim where it touches the wall, in its middle (gives its height).",
   },
   {
     key: "shower",
@@ -40,6 +52,7 @@ const MARKS: {
     n: 2,
     color: "#38bdf8",
     hint: "Tap two opposite corners of the shower area on the floor.",
+    wallHint: "Tap the two ends of the shower area along the bottom of this wall.",
   },
   {
     key: "door",
@@ -47,6 +60,7 @@ const MARKS: {
     n: 2,
     color: "#a78bfa",
     hint: "Tap both sides of the door where they meet the floor.",
+    wallHint: "Tap the door's bottom-left corner, then its top-right corner.",
   },
   {
     key: "window",
@@ -54,6 +68,7 @@ const MARKS: {
     n: 2,
     color: "#60a5fa",
     hint: "Tap the wall-floor line under the left and right edges of the window.",
+    wallHint: "Tap the window's bottom-left corner, then its top-right corner.",
   },
   {
     key: "drain",
@@ -68,9 +83,20 @@ const MARKS: {
     n: 1,
     color: "#b45309",
     hint: "Tap where the soil pipe is (fixed). If you skip it, it goes behind the WC.",
+    wallHint:
+      "Tap the soil pipe at the bottom of this wall (fixed). If you skip it, it goes behind the WC.",
   },
 ];
 
+const WALL_TILES: [string, number, number][] = [
+  ["300 × 450 (wide × high)", 300, 450],
+  ["450 × 300 (wide × high)", 450, 300],
+  ["300 × 600", 300, 600],
+  ["600 × 300", 600, 300],
+  ["250 × 375", 250, 375],
+  ["600 × 1200", 600, 1200],
+  ["300 × 300 (mosaic block)", 300, 300],
+];
 const TILES: [string, number, number][] = [
   ["300 × 300", 300, 300],
   ["600 × 600", 600, 600],
@@ -80,8 +106,10 @@ const TILES: [string, number, number][] = [
   ["400 × 400", 400, 400],
 ];
 
-export const emptyMeasure = (): PhotoMeasure => ({
-  tile: { w: 600, h: 600 },
+export const emptyMeasure = (mode: PhotoMeasure["mode"] = "floor"): PhotoMeasure => ({
+  mode,
+  wallEnds: [],
+  tile: mode === "wall" ? { w: 300, h: 600 } : { w: 600, h: 600 },
   nx: 1,
   ny: 1,
   calib: [],
@@ -167,25 +195,50 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
     setPhotoId(null);
   };
 
+  const wallMode = m.mode === "wall";
   const result = useMemo(
-    () => (photo ? measurePhoto(m, { width: photo.width, height: photo.height }) : null),
-    [m, photo],
+    () =>
+      photo && !wallMode ? measurePhoto(m, { width: photo.width, height: photo.height }) : null,
+    [m, photo, wallMode],
   );
+  const wallRes = useMemo(() => (wallMode ? measureWall(m) : null), [m, wallMode]);
+  // room sizes used when no photo measures that side
+  const [fallback, setFallback] = useState(() => ({
+    width: history?.present.room.width ?? 1800,
+    length: history?.present.room.length ?? 2400,
+  }));
+  const measuredCount = photos.filter(
+    (p) =>
+      p.measure &&
+      (p.measure.mode === "wall"
+        ? measureWall(p.measure)
+        : measurePhoto(p.measure, { width: p.width, height: p.height })),
+  ).length;
 
   const build = () => {
-    if (!result) return;
+    const short = () => crypto.randomUUID().slice(0, 8);
+    const usable = photos.filter((p) => p.measure);
+    const plan = planFromPhotos(
+      {
+        measures: usable.map((p) => p.measure!),
+        imageSizes: usable.map((p) => ({ width: p.width, height: p.height })),
+        fallback,
+        height: history?.present.room.height,
+      },
+      (k) => `${k}-${short()}`,
+    );
+    if (!plan) return;
     const hasThings = (history?.present.items.length ?? 0) > 0;
     if (
       hasThings &&
       !confirm(
-        "Build a new plan from this photo? It replaces the current room plan (Undo can bring it back).",
+        "Build a new plan from the photos? It replaces the current room plan (Undo can bring it back).",
       )
     )
       return;
-    const short = () => crypto.randomUUID().slice(0, 8);
-    edit(() => planFromPhoto(result, (k) => `${k}-${short()}`));
+    edit(() => plan);
     showNotice(
-      `Plan built from the photo: room ${Math.round(result.room.width)} × ${Math.round(result.room.length)} mm. WC and basin are stand-ins: click them to choose the real products.`,
+      `Plan built from ${measuredCount} photo${measuredCount > 1 ? "s" : ""}: room ${plan.room.width} × ${plan.room.length} mm. WC and basin are stand-ins: click them to choose the real products.`,
     );
     onBuilt();
   };
@@ -220,7 +273,48 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
         {photo && (
           <fieldset disabled={locked} className="space-y-4">
             <section>
-              <h3 className={h3}>1 · Floor tiles (gives the size)</h3>
+              <h3 className={h3}>This photo shows</h3>
+              <div className="grid grid-cols-2 gap-1">
+                {(
+                  [
+                    ["floor", "The room from the door (floor tiles)"],
+                    ["wall", "One wall, close up (wall tiles)"],
+                  ] as const
+                ).map(([md, label]) => (
+                  <button
+                    key={md}
+                    onClick={() => {
+                      if (m.mode === md) return;
+                      setMeasure({
+                        ...emptyMeasure(md),
+                        wall: md === "wall" ? (m.wall ?? "top") : undefined,
+                      });
+                      setMode("calib");
+                    }}
+                    className={`rounded-md border px-2 py-1 text-left text-[12px] ${m.mode === md ? "border-blue-500 bg-blue-50" : "border-neutral-300 bg-white hover:bg-neutral-100"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {wallMode && (
+                <label className="mt-1.5 flex items-center justify-between text-sm">
+                  <span className="text-neutral-600">Which wall?</span>
+                  <select
+                    className="rounded border border-neutral-300 px-1.5 py-0.5 text-sm"
+                    value={m.wall ?? "top"}
+                    onChange={(e) => setMeasure({ ...m, wall: e.target.value as WallSide })}
+                  >
+                    <option value="top">Far wall (top of plan)</option>
+                    <option value="right">Right wall</option>
+                    <option value="bottom">Door-side wall (bottom)</option>
+                    <option value="left">Left wall</option>
+                  </select>
+                </label>
+              )}
+            </section>
+            <section>
+              <h3 className={h3}>1 · {wallMode ? "Wall tiles" : "Floor tiles"} (gives the size)</h3>
               <label className="flex items-center justify-between text-sm">
                 <span className="text-neutral-600">Tile size (mm)</span>
                 <select
@@ -231,12 +325,14 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
                     setMeasure({ ...m, tile: { w: w!, h: h! } });
                   }}
                 >
-                  {TILES.map(([label, w, h]) => (
+                  {(wallMode ? WALL_TILES : TILES).map(([label, w, h]) => (
                     <option key={label} value={`${w}x${h}`}>
                       {label}
                     </option>
                   ))}
-                  {!TILES.some(([, w, h]) => w === m.tile.w && h === m.tile.h) && (
+                  {!(wallMode ? WALL_TILES : TILES).some(
+                    ([, w, h]) => w === m.tile.w && h === m.tile.h,
+                  ) && (
                     <option value={`${m.tile.w}x${m.tile.h}`}>{`${m.tile.w} × ${m.tile.h}`}</option>
                   )}
                 </select>
@@ -267,59 +363,70 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
                 <span className="text-neutral-600">tiles</span>
               </div>
               <StepButton mode="calib" cur={mode} setMode={setMode} done={m.calib.length === 4}>
-                Tap 4 corners of that block, going round
+                {wallMode
+                  ? "Tap 4 corners: top-left, top-right, bottom-right, bottom-left"
+                  : "Tap 4 corners of that block, going round"}
               </StepButton>
             </section>
 
-            <section>
-              <h3 className={h3}>2 · Room corners on the floor</h3>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={m.nearVisible}
-                  onChange={(e) =>
-                    setMeasure({
-                      ...m,
-                      nearVisible: e.target.checked,
-                      corners: m.corners.slice(0, e.target.checked ? 4 : 2),
-                    })
-                  }
-                />
-                The 2 near corners are in the photo too
-              </label>
-              {!m.nearVisible && (
-                <label className="mt-1 flex items-center justify-between text-sm">
-                  <span className="text-neutral-600">Room length (far wall → door wall)</span>
+            {wallMode ? (
+              <section>
+                <h3 className={h3}>2 · Ends of the wall</h3>
+                <StepButton mode="ends" cur={mode} setMode={setMode} done={m.wallEnds.length === 2}>
+                  Tap the wall&apos;s left end, then its right end, where it meets the floor
+                </StepButton>
+              </section>
+            ) : (
+              <section>
+                <h3 className={h3}>2 · Room corners on the floor</h3>
+                <label className="flex items-center gap-2 text-sm">
                   <input
-                    type="number"
-                    step={10}
-                    className="w-20 rounded border border-neutral-300 px-1 text-right"
-                    value={m.lengthMm}
+                    type="checkbox"
+                    checked={m.nearVisible}
                     onChange={(e) =>
                       setMeasure({
                         ...m,
-                        lengthMm: Math.max(800, Math.min(8000, Number(e.target.value) || 2400)),
+                        nearVisible: e.target.checked,
+                        corners: m.corners.slice(0, e.target.checked ? 4 : 2),
                       })
                     }
                   />
+                  The 2 near corners are in the photo too
                 </label>
-              )}
-              <StepButton
-                mode="corners"
-                cur={mode}
-                setMode={setMode}
-                done={m.corners.length === (m.nearVisible ? 4 : 2)}
-              >
-                {m.nearVisible
-                  ? "Tap far-left, far-right, near-right, near-left"
-                  : "Tap far-left, then far-right floor corner"}
-              </StepButton>
-            </section>
+                {!m.nearVisible && (
+                  <label className="mt-1 flex items-center justify-between text-sm">
+                    <span className="text-neutral-600">Room length (far wall → door wall)</span>
+                    <input
+                      type="number"
+                      step={10}
+                      className="w-20 rounded border border-neutral-300 px-1 text-right"
+                      value={m.lengthMm}
+                      onChange={(e) =>
+                        setMeasure({
+                          ...m,
+                          lengthMm: Math.max(800, Math.min(8000, Number(e.target.value) || 2400)),
+                        })
+                      }
+                    />
+                  </label>
+                )}
+                <StepButton
+                  mode="corners"
+                  cur={mode}
+                  setMode={setMode}
+                  done={m.corners.length === (m.nearVisible ? 4 : 2)}
+                >
+                  {m.nearVisible
+                    ? "Tap far-left, far-right, near-right, near-left"
+                    : "Tap far-left, then far-right floor corner"}
+                </StepButton>
+              </section>
+            )}
 
             <section>
               <h3 className={h3}>3 · Mark what is in the bathroom</h3>
               <div className="grid grid-cols-2 gap-1">
-                {MARKS.map((k) => (
+                {MARKS.filter((k) => !wallMode || k.wallHint).map((k) => (
                   <StepButton
                     key={k.key}
                     mode={k.key}
@@ -333,34 +440,83 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-neutral-500">
-                {MARKS.find((k) => k.key === mode)?.hint ??
+                {(wallMode
+                  ? MARKS.find((k) => k.key === mode)?.wallHint
+                  : MARKS.find((k) => k.key === mode)?.hint) ??
                   "Pick a thing, then tap it on the photo. Drag a dot to fix it."}
               </p>
             </section>
 
             <section>
               <h3 className={h3}>4 · Result</h3>
-              {result ? (
+              {result && (
                 <p className="text-sm">
                   Room ≈{" "}
                   <b>
                     {Math.round(result.room.width)} × {Math.round(result.room.length)} mm
                   </b>
                 </p>
-              ) : (
-                <p className="text-sm text-neutral-500">Mark the tiles and room corners first.</p>
               )}
+              {wallRes && (
+                <div className="text-sm">
+                  This wall ≈ <b>{Math.round(wallRes.width)} mm</b> wide
+                  <ul className="mt-0.5 text-[12px] text-neutral-600">
+                    {wallRes.basin && <li>Basin rim at {Math.round(wallRes.basin.rim)} mm</li>}
+                    {wallRes.window && (
+                      <li>
+                        Window {Math.round(wallRes.window.a1 - wallRes.window.a0)} wide, sill{" "}
+                        {Math.round(wallRes.window.sill)} mm
+                      </li>
+                    )}
+                    {wallRes.door && (
+                      <li>Door {Math.round(wallRes.door.a1 - wallRes.door.a0)} mm wide</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+              {!result && !wallRes && (
+                <p className="text-sm text-neutral-500">
+                  {wallMode
+                    ? "Mark the wall tiles and the wall ends first."
+                    : "Mark the tiles and room corners first."}
+                </p>
+              )}
+              <p className="mt-2 text-[11px] text-neutral-500">
+                Sizes not measured by any photo (e.g. one wall photo only):
+              </p>
+              <div className="flex items-center gap-1 text-sm">
+                <input
+                  type="number"
+                  step={10}
+                  className="w-16 rounded border border-neutral-300 px-1 text-right"
+                  value={fallback.width}
+                  onChange={(e) =>
+                    setFallback({ ...fallback, width: Number(e.target.value) || 1800 })
+                  }
+                />
+                <span>×</span>
+                <input
+                  type="number"
+                  step={10}
+                  className="w-16 rounded border border-neutral-300 px-1 text-right"
+                  value={fallback.length}
+                  onChange={(e) =>
+                    setFallback({ ...fallback, length: Number(e.target.value) || 2400 })
+                  }
+                />
+                <span className="text-neutral-500">mm (width × length)</span>
+              </div>
               <button
                 className="mt-2 w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40"
-                disabled={!result}
+                disabled={!measuredCount}
                 onClick={build}
               >
-                Build plan from this photo
+                Build plan from {measuredCount > 1 ? `all ${measuredCount} photos` : "the photo"}
               </button>
               <div className="mt-2 flex gap-2">
                 <button
                   className="text-xs text-neutral-500 underline"
-                  onClick={() => setMeasure(emptyMeasure())}
+                  onClick={() => setMeasure({ ...emptyMeasure(m.mode), wall: m.wall })}
                 >
                   Clear all marks
                 </button>
@@ -474,19 +630,29 @@ function PhotoCanvas({
   const limit = (k: Mode) =>
     k === "calib"
       ? 4
-      : k === "corners"
-        ? m.nearVisible
-          ? 4
-          : 2
-        : (MARKS.find((x) => x.key === k)?.n ?? 1);
+      : k === "ends"
+        ? 2
+        : k === "corners"
+          ? m.nearVisible
+            ? 4
+            : 2
+          : (MARKS.find((x) => x.key === k)?.n ?? 1);
   const get = (k: Mode): PhotoPt[] =>
-    k === "calib" ? m.calib : k === "corners" ? m.corners : (m.marks[k] ?? []);
+    k === "calib"
+      ? m.calib
+      : k === "ends"
+        ? m.wallEnds
+        : k === "corners"
+          ? m.corners
+          : (m.marks[k] ?? []);
   const put = (k: Mode, pts: PhotoPt[]): PhotoMeasure =>
     k === "calib"
       ? { ...m, calib: pts }
-      : k === "corners"
-        ? { ...m, corners: pts }
-        : { ...m, marks: { ...m.marks, [k]: pts } };
+      : k === "ends"
+        ? { ...m, wallEnds: pts }
+        : k === "corners"
+          ? { ...m, corners: pts }
+          : { ...m, marks: { ...m.marks, [k]: pts } };
 
   const onDown = (e: RPointerEvent) => {
     if (locked) return;
@@ -515,7 +681,7 @@ function PhotoCanvas({
 
   // tile grid drawn back onto the photo, to check the calibration by eye
   const grid = useMemo(() => {
-    const f = solveFloor(m);
+    const f = m.mode === "wall" ? solveWall(m) : solveFloor(m);
     if (!f) return [];
     const lines: [PhotoPt, PhotoPt][] = [];
     const n = 8;
@@ -619,8 +785,25 @@ function PhotoCanvas({
           />
         )}
       </g>
-      {dots("calib", m.calib, "#22c55e", ["1", "2", "3", "4"])}
+      {dots(
+        "calib",
+        m.calib,
+        "#22c55e",
+        m.mode === "wall" ? ["TL", "TR", "BR", "BL"] : ["1", "2", "3", "4"],
+      )}
       {dots("corners", m.corners, "#f97316", ["far L", "far R", "near R", "near L"])}
+      {dots("ends", m.wallEnds, "#f97316", ["left end", "right end"])}
+      {m.wallEnds.length === 2 && (
+        <line
+          x1={m.wallEnds[0]![0]}
+          y1={m.wallEnds[0]![1]}
+          x2={m.wallEnds[1]![0]}
+          y2={m.wallEnds[1]![1]}
+          stroke="#f97316"
+          strokeWidth={sw * 1.4}
+          pointerEvents="none"
+        />
+      )}
       {MARKS.map((k) =>
         dots(
           k.key,

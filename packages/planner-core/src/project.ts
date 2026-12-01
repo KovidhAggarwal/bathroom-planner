@@ -145,6 +145,15 @@ export type PhotoPt = z.infer<typeof PhotoPt>;
  * Floor tiles of a known size give the scale; corners are far-left, far-right, near-right, near-left.
  */
 export const PhotoMeasure = z.object({
+  /**
+   * "floor": a photo from the door showing floor tiles (measures the whole room).
+   * "wall": a close-up of one wall, measured from its wall tiles (width of that wall + what is on it).
+   */
+  mode: z.enum(["floor", "wall"]).default("floor"),
+  /** Wall mode: which wall of the plan this photo shows. */
+  wall: WallSide.optional(),
+  /** Wall mode: the wall's left and right ends, tapped where the wall meets the floor. */
+  wallEnds: z.array(PhotoPt).max(2).default([]),
   tile: z.object({ w: z.number().min(50).max(3000), h: z.number().min(50).max(3000) }),
   /** How many tiles across / down the 4 calibration taps cover. */
   nx: z.number().int().min(1).max(20),
