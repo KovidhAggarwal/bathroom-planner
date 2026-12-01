@@ -3,7 +3,7 @@ import type { Category } from "@bp/catalog-schema";
 import { swapProduct } from "@bp/planner-core";
 import { applyFilters, NO_FILTERS } from "../filters";
 import { CATEGORY_NAMES } from "../labels";
-import { useProducts } from "../useProducts";
+import { useBrandProducts } from "../brand";
 import { usePlanStore } from "./store";
 
 /**
@@ -19,7 +19,7 @@ export function ChooseProduct({
   category: Category;
   onDone?: () => void;
 }) {
-  const load = useProducts();
+  const load = useBrandProducts();
   const [text, setText] = useState("");
   const list = useMemo(
     () =>

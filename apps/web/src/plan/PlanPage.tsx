@@ -33,6 +33,7 @@ import {
 import { applyFilters, NO_FILTERS } from "../filters";
 import { CATEGORY_NAMES } from "../labels";
 import { useProducts } from "../useProducts";
+import { useBrandProducts } from "../brand";
 import { NumberField } from "./NumberField";
 import { ChooseProduct } from "./ChooseProduct";
 import { PhotoView } from "./PhotoView";
@@ -480,7 +481,7 @@ function DesignPanel() {
 }
 
 function ProductPicker() {
-  const load = useProducts();
+  const load = useBrandProducts();
   const [text, setText] = useState("");
   const [cat, setCat] = useState<Category | "">("");
   const list = useMemo(

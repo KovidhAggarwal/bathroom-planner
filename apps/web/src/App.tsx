@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PlanPage } from "./plan/PlanPage";
 import { ProductsPage } from "./ProductsPage";
 import { useTheme } from "./theme";
+import { BrandPicker } from "./brand";
 
 type Page = "plan" | "products";
 const PAGES: [Page, string][] = [
@@ -31,6 +32,9 @@ export function App() {
             {label}
           </button>
         ))}
+        <div className="ml-4">
+          <BrandPicker />
+        </div>
         <button
           onClick={toggle}
           className="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-neutral-100"

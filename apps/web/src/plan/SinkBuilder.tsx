@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { PublicProduct } from "@bp/catalog-schema";
 import { addSink } from "@bp/planner-core";
 import { applyFilters, NO_FILTERS } from "../filters";
-import { useProducts } from "../useProducts";
+import { useBrandProducts } from "../brand";
 import { usePlanStore } from "./store";
 
 type Step = "stand" | "basin" | "tap";
@@ -68,7 +68,7 @@ function Card({
  * It is added already fitted together and joined, so it moves as one unit.
  */
 export function SinkBuilder({ onClose }: { onClose: () => void }) {
-  const load = useProducts();
+  const load = useBrandProducts();
   const [step, setStep] = useState<Step>("stand");
   const [text, setText] = useState("");
   const [stand, setStand] = useState<PublicProduct | null>(null);

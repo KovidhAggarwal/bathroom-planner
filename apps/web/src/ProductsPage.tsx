@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Brand, Category, Mount } from "@bp/catalog-schema";
-import { useProducts } from "./useProducts";
+import { Category, Mount } from "@bp/catalog-schema";
+import { useBrandProducts } from "./brand";
 import { NO_FILTERS, applyFilters, countBy, toggle, type Filters } from "./filters";
 import { CATEGORY_NAMES, ORIGIN_NAMES, partLabel, sizeText } from "./labels";
 import { Viewer } from "./Viewer";
@@ -9,7 +9,7 @@ const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-1 text-xs cursor-pointer ${on ? "border-neutral-800 bg-neutral-800 text-white" : "border-neutral-300 bg-white hover:bg-neutral-100"}`;
 
 export function ProductsPage() {
-  const load = useProducts();
+  const load = useBrandProducts();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showSizeBox, setShowSizeBox] = useState(true);
@@ -18,7 +18,6 @@ export function ProductsPage() {
   const shown = useMemo(() => applyFilters(all, filters), [all, filters]);
   const selected = all.find((p) => p.id === selectedId) ?? null;
   const catCounts = useMemo(() => countBy(all, (p) => p.category), [all]);
-  const brandCounts = useMemo(() => countBy(all, (p) => p.brand), [all]);
 
   if (load.state === "loading") return <div className="p-6">Loading products…</div>;
   if (load.state === "error")
@@ -48,19 +47,6 @@ export function ProductsPage() {
             value={filters.text}
             onChange={(e) => setFilters({ ...filters, text: e.target.value })}
           />
-          <div className="flex flex-wrap gap-1.5">
-            {Brand.options
-              .filter((b) => brandCounts.has(b))
-              .map((b) => (
-                <button
-                  key={b}
-                  className={chip(filters.brands.includes(b))}
-                  onClick={() => setFilters({ ...filters, brands: toggle(filters.brands, b) })}
-                >
-                  {b} ({brandCounts.get(b)})
-                </button>
-              ))}
-          </div>
           <div className="flex flex-wrap gap-1.5">
             {Category.options
               .filter((c) => catCounts.has(c))
