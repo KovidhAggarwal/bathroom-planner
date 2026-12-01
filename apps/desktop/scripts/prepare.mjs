@@ -88,6 +88,9 @@ for (const t of ["sessions", "users"]) {
   if (seed.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t))
     seed.exec(`DELETE FROM ${t};`);
 }
+// The installer is public and goes to many shops: each shop sets its own selling price,
+// stock and notes. Only the brand's printed MRP ships.
+seed.exec("UPDATE shop_products SET sell_price = NULL, stock = NULL, shop_notes = '', hidden = 0;");
 seed.pragma("journal_mode = DELETE");
 seed.exec("VACUUM;");
 seed.close();

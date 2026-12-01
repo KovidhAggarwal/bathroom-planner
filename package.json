@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "import:productdb": "pnpm --filter @bp/import-productdb run import",
     "app:build": "pnpm --filter @bp/desktop app:build",
-    "app:dev": "pnpm --filter @bp/desktop app:dev"
+    "app:dev": "pnpm --filter @bp/desktop app:dev",
+    "app:release": "pnpm --filter @bp/desktop app:release --"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

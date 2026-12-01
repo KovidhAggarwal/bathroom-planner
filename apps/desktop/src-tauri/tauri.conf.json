@@ -1,17 +1,42 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Bathroom Planner",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.bathroomshop.planner",
-  "build": { "frontendDist": "../loading" },
-  "app": { "windows": [], "security": { "csp": null } },
+  "build": {
+    "frontendDist": "../loading"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "externalBin": ["binaries/node"],
-    "resources": { "resources/": "app/" },
+    "resources": {
+      "resources/": "app/"
+    },
     "copyright": "Bathroom Shop",
-    "windows": { "nsis": { "installMode": "currentUser" } }
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM3QUJENjkwMTAyMERFQTAKUldTZzNpQVFrTmFyTjNtVmRObFo2blhYdHlVejQxdUhKSHFtemJMQXB6RVUxVGI3MXFlTVdKNmwK",
+      "endpoints": [
+        "https://github.com/KovidhAggarwal/bathroom-planner-releases/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

@@ -26,6 +26,21 @@ Needs Rust (rustup) once on the build PC. Then `pnpm app:build` makes
 The installed app keeps its own designs in `%APPDATA%\com.bathroomshop.planner`, separate from
 `data/` used by `pnpm dev`.
 
+### Sending an update to every shop
+
+1. Raise `version` in `apps/desktop/src-tauri/tauri.conf.json` (e.g. 0.2.0 → 0.3.0).
+2. `pnpm app:release -- --notes "What changed, in one line"`
+
+This builds, signs and publishes to the public
+[bathroom-planner-releases](https://github.com/KovidhAggarwal/bathroom-planner-releases) repo
+(installers only, no code). Every installed app checks there when it opens, asks
+"Update now?", and updates itself; designs are kept. New shops download the latest Setup.exe from
+that repo's Releases page.
+
+**The signing key** is `%USERPROFILE%\.tauri\bathroom-planner.key` (not in Git). Keep a backup
+somewhere safe: without it, no update can ever reach the installed apps again. The installer
+ships brand MRPs only; each shop's selling prices, stock and notes stay on its own PC.
+
 ## Customer PDF
 
 "📄 PDF report" on the design screen downloads an A4 PDF: details, the 2D plan, two 3D views and

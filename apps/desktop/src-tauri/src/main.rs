@@ -11,7 +11,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_updater::UpdaterExt;
 
 /// Fixed port, so the web app's saved settings (theme, last design) survive restarts.
 const PORT: u16 = 47821;
@@ -94,22 +96,89 @@ fn start_server(app: &tauri::App, port: u16) -> Result<Child, String> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
-    cmd.spawn().map_err(|e| format!("cannot run the server: {e}"))
+    cmd.spawn()
+        .map_err(|e| format!("cannot run the server: {e}"))
+}
+
+/// Stops the local server (so the installer can replace its files).
+fn stop_server(app: &AppHandle) {
+    if let Some(state) = app.try_state::<Server>() {
+        if let Some(mut child) = state.0.lock().unwrap().take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// Looks for a newer version online. No internet or no update: nothing happens.
+/// If there is one, asks first; then downloads it, closes, installs and opens again.
+fn check_for_update(app: AppHandle) {
+    thread::spawn(move || {
+        let found = tauri::async_runtime::block_on(async {
+            match app.updater() {
+                Ok(u) => u.check().await.ok().flatten(),
+                Err(_) => None,
+            }
+        });
+        let Some(update) = found else { return };
+        let notes = update.body.clone().unwrap_or_default();
+        let yes = app
+            .dialog()
+            .message(format!(
+                "A new version of Bathroom Planner is ready: {} (you have {}).
+
+{}
+
+                 Update now? It downloads in the background, then the app closes and opens                  again by itself. Your designs are kept.",
+                update.version, update.current_version, notes
+            ))
+            .title("Update available")
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Update now".into(),
+                "Later".into(),
+            ))
+            .blocking_show();
+        if !yes {
+            return;
+        }
+        let bytes = tauri::async_runtime::block_on(update.download(|_, _| {}, || {}));
+        let result = bytes.and_then(|b| {
+            stop_server(&app);
+            update.install(b)
+        });
+        match result {
+            Ok(()) => app.restart(),
+            Err(e) => {
+                app.dialog()
+                    .message(format!(
+                        "The update could not be installed: {e}
+
+Please close and open the app to try again."
+                    ))
+                    .title("Update failed")
+                    .kind(MessageDialogKind::Error)
+                    .blocking_show();
+            }
+        }
+    });
 }
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let port = pick_port();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Bathroom Planner")
-                .inner_size(1400.0, 900.0)
-                .min_inner_size(900.0, 600.0)
-                .maximized(true)
-                // Touchpad pinch reaches the page as Ctrl + mouse wheel. With this off, the
-                // window swallows it and the 3D view can't zoom.
-                .zoom_hotkeys_enabled(true)
-                .build()?;
+            let window =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                    .title("Bathroom Planner")
+                    .inner_size(1400.0, 900.0)
+                    .min_inner_size(900.0, 600.0)
+                    .maximized(true)
+                    // Touchpad pinch reaches the page as Ctrl + mouse wheel. With this off, the
+                    // window swallows it and the 3D view can't zoom.
+                    .zoom_hotkeys_enabled(true)
+                    .build()?;
             match start_server(app, port) {
                 Ok(child) => {
                     app.manage(Server(Mutex::new(Some(child))));
@@ -126,6 +195,7 @@ fn main() {
             }
             // wait for the server, then show the planner
             let log = data_dir(app).unwrap_or_default().join("server.log");
+            let handle = app.handle().clone();
             thread::spawn(move || {
                 let addr = SocketAddr::from(([127, 0, 0, 1], port));
                 let start = Instant::now();
@@ -134,6 +204,7 @@ fn main() {
                         if let Ok(url) = format!("http://127.0.0.1:{port}/").parse() {
                             let _ = window.navigate(url);
                         }
+                        check_for_update(handle);
                         return;
                     }
                     thread::sleep(Duration::from_millis(200));
@@ -154,11 +225,7 @@ fn main() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            if let Some(state) = handle.try_state::<Server>() {
-                if let Some(mut child) = state.0.lock().unwrap().take() {
-                    let _ = child.kill();
-                }
-            }
+            stop_server(handle);
         }
     });
 }
