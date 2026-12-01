@@ -421,7 +421,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
         )}
         {plan.drain && (
           <text className="lbl-s" x={plan.drain.x} y={plan.drain.y + 125}>
-            DRAIN 🔒
+            DRAIN
           </text>
         )}
 
@@ -510,7 +510,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
             x={sp[0] + inward(plan.soil.wall)[0] * 170}
             y={sp[1] + inward(plan.soil.wall)[1] * 170}
           >
-            SOIL 🔒
+            SOIL
           </text>
         )}
 
