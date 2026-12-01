@@ -27,15 +27,16 @@ const mapItem = (plan: Plan, id: string, fn: (it: PlacedItem) => PlacedItem): Pl
   items: plan.items.map((it) => (it.id === id ? fn(it) : it)),
 });
 
-/** Keep an item inside the room, on a 10 mm grid. */
-export function clampItem(room: Room, it: PlacedItem): PlacedItem {
+/** Keep an item inside the room, on a 10 mm grid (snap = false keeps exact positions). */
+export function clampItem(room: Room, it: PlacedItem, snap = true): PlacedItem {
   const [bw, bh] = rotDims(it);
+  const g = snap ? r10 : (v: number) => v;
   return {
     ...it,
     // Snap to 10 mm, then clamp. No rounding after the clamp: an item 645 mm deep must be able
     // to sit exactly flush (centre 322.5 mm from the wall), not half a mm through it.
-    x: clamp(r10(it.x), bw / 2, room.width - bw / 2),
-    y: clamp(r10(it.y), bh / 2, room.length - bh / 2),
+    x: clamp(g(it.x), bw / 2, room.width - bw / 2),
+    y: clamp(g(it.y), bh / 2, room.length - bh / 2),
   };
 }
 
@@ -160,7 +161,7 @@ export function footprintOf(p: Pick<Product, "sizeMm">): { w: number; d: number 
 export function addProduct(
   plan: Plan,
   p: Pick<Product, "id" | "code" | "name" | "category" | "mount" | "sizeMm"> &
-    Partial<Pick<Product, "originRule">>,
+    Partial<Pick<Product, "originRule" | "part">>,
   id: string,
 ): Plan {
   const { w, d } = footprintOf(p);
@@ -173,6 +174,7 @@ export function addProduct(
     category: p.category,
     mount: p.mount,
     originRule: p.originRule,
+    part: p.part,
     h: p.sizeMm.h,
     elevation: null,
     w,

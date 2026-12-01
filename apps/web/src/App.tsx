@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PlanPage } from "./plan/PlanPage";
 import { ProductsPage } from "./ProductsPage";
+import { useTheme } from "./theme";
 
 type Page = "plan" | "products";
 const PAGES: [Page, string][] = [
@@ -9,6 +10,7 @@ const PAGES: [Page, string][] = [
 ];
 
 export function App() {
+  const { dark, toggle } = useTheme();
   const [page, setPage] = useState<Page>(() =>
     localStorage.getItem("bp.page") === "products" ? "products" : "plan",
   );
@@ -29,6 +31,13 @@ export function App() {
             {label}
           </button>
         ))}
+        <button
+          onClick={toggle}
+          className="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-neutral-100"
+          title="Switch between dark and light look"
+        >
+          {dark ? "☀ Light" : "🌙 Dark"}
+        </button>
       </header>
       <div className="min-h-0 flex-1">{page === "plan" ? <PlanPage /> : <ProductsPage />}</div>
     </div>

@@ -19,6 +19,7 @@ import {
   type Plan,
   type WallSide,
 } from "@bp/planner-core";
+import { sceneColors, useTheme } from "../theme";
 import { usePlanStore } from "./store";
 import {
   M,
@@ -124,7 +125,7 @@ function Outline({
 // ---------------- room shell ----------------
 
 /** Walls with gaps for doors/windows. Walls between the camera and the room fade out. */
-function Walls({ plan, mode }: { plan: Plan; mode: ViewMode }) {
+function Walls({ plan, mode, color }: { plan: Plan; mode: ViewMode; color: string }) {
   const mats = useRef<Partial<Record<WallSide, MeshStandardMaterial[]>>>({});
   useFrame(({ camera }) => {
     for (const w of WALLS) {
@@ -150,7 +151,7 @@ function Walls({ plan, mode }: { plan: Plan; mode: ViewMode }) {
               ref={(m) => {
                 if (m && !mats.current[w]!.includes(m)) mats.current[w]!.push(m);
               }}
-              color="#ece8e1"
+              color={color}
               roughness={0.9}
               transparent
             />
@@ -172,7 +173,7 @@ function Walls({ plan, mode }: { plan: Plan; mode: ViewMode }) {
             ref={(m) => {
               if (m && !mats.current[w]!.includes(m)) mats.current[w]!.push(m);
             }}
-            color="#ece8e1"
+            color={color}
             transparent
           />
         </mesh>
@@ -181,13 +182,13 @@ function Walls({ plan, mode }: { plan: Plan; mode: ViewMode }) {
   );
 }
 
-function Floor({ plan }: { plan: Plan }) {
+function Floor({ plan, color }: { plan: Plan; color: string }) {
   const W = M(plan.room.width);
   const L = M(plan.room.length);
   return (
     <mesh position={[W / 2, 0, L / 2]} rotation-x={-Math.PI / 2} raycast={() => null}>
       <planeGeometry args={[W, L]} />
-      <meshStandardMaterial color="#d9d6cf" roughness={0.8} />
+      <meshStandardMaterial color={color} roughness={0.8} />
     </mesh>
   );
 }
@@ -373,8 +374,12 @@ function useDrag(plan: Plan, mode: ViewMode) {
 
   const onDown = (e: ThreeEvent<PointerEvent>, it: PlacedItem) => {
     e.stopPropagation();
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      select(it.id, true); // add to the selection for "Line up"
+      return;
+    }
     select(it.id);
-    if (mode !== "orbit" || e.button !== 0) return;
+    if (mode !== "orbit" || e.button !== 0 || usePlanStore.getState().meta?.locked) return;
     const p = planRef.current;
     if (dragsOnWall(it)) {
       const wall = wallBehind(p.room, it) ?? "top";
@@ -566,7 +571,7 @@ function Scene({
   products: Map<string, PublicProduct>;
   mode: ViewMode;
 }) {
-  const { selectedId, select } = usePlanStore();
+  const { selectedId, selection, select } = usePlanStore();
   const onDown = useDrag(plan, mode);
   const three = useThree();
   useEffect(() => {
@@ -577,14 +582,15 @@ function Scene({
   const L = M(plan.room.length);
   const H = M(plan.room.height);
   const sel = plan.items.find((i) => i.id === selectedId);
+  const c = sceneColors(useTheme((t) => t.dark));
   const prod = (it: PlacedItem) => (it.kind === "product" ? products.get(it.productId) : undefined);
 
   return (
     <>
-      <color attach="background" args={["#e9e9e6"]} />
-      <hemisphereLight args={["#ffffff", "#a0a0a0", 0.9]} />
-      <directionalLight position={[W + 2, 4, L + 3]} intensity={1.1} />
-      <pointLight position={[W / 2, H - 0.2, L / 2]} intensity={1.2} distance={8} />
+      <color attach="background" args={[c.background]} />
+      <hemisphereLight args={["#ffffff", "#8a8a8a", c.hemi]} />
+      <directionalLight position={[W + 2, 4, L + 3]} intensity={c.sun} />
+      <pointLight position={[W / 2, H - 0.2, L / 2]} intensity={c.lamp} distance={8} />
       <Environment resolution={128} frames={1}>
         <color attach="background" args={["#3a3a3a"]} />
         <Lightformer
@@ -610,8 +616,8 @@ function Scene({
         />
       </Environment>
 
-      <Floor plan={plan} />
-      <Walls plan={plan} mode={mode} />
+      <Floor plan={plan} color={c.floor} />
+      <Walls plan={plan} mode={mode} color={c.wall} />
       {plan.openings.map((o) =>
         o.type === "door" ? (
           <Door key={o.id} plan={plan} o={o} mode={mode} />
@@ -625,11 +631,20 @@ function Scene({
         <Item3D key={it.id} it={it} product={prod(it)} onDown={onDown} />
       ))}
       {plan.items
-        .filter((it) => result.bad.has(it.id) && it.id !== selectedId)
+        .filter((it) => result.bad.has(it.id) && !selection.includes(it.id))
         .map((it) => (
           <Outline key={`bad-${it.id}`} it={it} product={prod(it)} color="#dc2626" />
         ))}
-      {sel && <Outline it={sel} product={prod(sel)} color="#2563eb" />}
+      {plan.items
+        .filter((it) => selection.includes(it.id))
+        .map((it) => (
+          <Outline
+            key={`sel-${it.id}`}
+            it={it}
+            product={prod(it)}
+            color={it === sel ? "#3b82f6" : "#93c5fd"}
+          />
+        ))}
 
       {mode === "orbit" ? (
         <OrbitControls

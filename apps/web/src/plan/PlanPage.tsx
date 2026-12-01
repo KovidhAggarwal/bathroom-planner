@@ -123,6 +123,7 @@ export function PlanPage() {
   }, []);
 
   const plan = s.history?.present;
+  const locked = !!s.meta?.locked;
   const result = useMemo(() => (plan ? runChecks(plan) : null), [plan]);
 
   if (startError)
@@ -142,103 +143,106 @@ export function PlanPage() {
   return (
     <div className="flex h-full">
       {/* left: design, room, add things */}
-      <aside className="w-72 shrink-0 space-y-5 overflow-y-auto border-r border-neutral-200 bg-white p-3.5">
+      <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-r border-neutral-200 bg-white p-3.5">
         <DesignPanel />
-        <section>
-          <h3 className={h3}>Room (inside size)</h3>
-          <div className="space-y-1.5">
-            <NumberField
-              label="Width (left to right)"
-              value={plan.room.width}
-              min={ROOM_LIMITS.width[0]}
-              max={ROOM_LIMITS.width[1]}
-              onCommit={(v) => s.edit((p) => updateRoom(p, { width: v }))}
-            />
-            <NumberField
-              label="Length (top to bottom)"
-              value={plan.room.length}
-              min={ROOM_LIMITS.length[0]}
-              max={ROOM_LIMITS.length[1]}
-              onCommit={(v) => s.edit((p) => updateRoom(p, { length: v }))}
-            />
-            <NumberField
-              label="Ceiling height"
-              value={plan.room.height}
-              min={ROOM_LIMITS.height[0]}
-              max={ROOM_LIMITS.height[1]}
-              onCommit={(v) => s.edit((p) => updateRoom(p, { height: v }))}
-            />
-            <NumberField
-              label="Wall thickness"
-              value={plan.room.wallThickness}
-              min={ROOM_LIMITS.wallThickness[0]}
-              max={ROOM_LIMITS.wallThickness[1]}
-              onCommit={(v) => s.edit((p) => updateRoom(p, { wallThickness: v }))}
-            />
-          </div>
-        </section>
-        <section>
-          <h3 className={h3}>Add to the room</h3>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              className={btn}
-              onClick={() => addAndSelect((p, id) => addOpening(p, "door", id), "door")}
-            >
-              + Door
-            </button>
-            <button
-              className={btn}
-              onClick={() => addAndSelect((p, id) => addOpening(p, "window", id), "window")}
-            >
-              + Window
-            </button>
-            <button
-              className={btn}
-              onClick={() => addAndSelect((p, id) => addShowerArea(p, id), "shower")}
-            >
-              + Shower area
-            </button>
-            <button
-              className={btn}
-              onClick={() => addAndSelect((p, id) => addPartition(p, "glass", id), "glass")}
-            >
-              + Glass screen
-            </button>
-            <button
-              className={btn}
-              onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id), "wall")}
-            >
-              + Dividing wall
-            </button>
-            <button
-              className={btn}
-              onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id, 1200), "wall")}
-            >
-              + Half wall
-            </button>
-            {!plan.soil && (
+        {/* a locked design can't be changed: everything below is switched off */}
+        <fieldset disabled={locked} className={`space-y-5 ${locked ? "opacity-50" : ""}`}>
+          <section>
+            <h3 className={h3}>Room (inside size)</h3>
+            <div className="space-y-1.5">
+              <NumberField
+                label="Width (left to right)"
+                value={plan.room.width}
+                min={ROOM_LIMITS.width[0]}
+                max={ROOM_LIMITS.width[1]}
+                onCommit={(v) => s.edit((p) => updateRoom(p, { width: v }))}
+              />
+              <NumberField
+                label="Length (top to bottom)"
+                value={plan.room.length}
+                min={ROOM_LIMITS.length[0]}
+                max={ROOM_LIMITS.length[1]}
+                onCommit={(v) => s.edit((p) => updateRoom(p, { length: v }))}
+              />
+              <NumberField
+                label="Ceiling height"
+                value={plan.room.height}
+                min={ROOM_LIMITS.height[0]}
+                max={ROOM_LIMITS.height[1]}
+                onCommit={(v) => s.edit((p) => updateRoom(p, { height: v }))}
+              />
+              <NumberField
+                label="Wall thickness"
+                value={plan.room.wallThickness}
+                min={ROOM_LIMITS.wallThickness[0]}
+                max={ROOM_LIMITS.wallThickness[1]}
+                onCommit={(v) => s.edit((p) => updateRoom(p, { wallThickness: v }))}
+              />
+            </div>
+          </section>
+          <section>
+            <h3 className={h3}>Add to the room</h3>
+            <div className="flex flex-wrap gap-1.5">
               <button
                 className={btn}
-                onClick={() =>
-                  s.edit((p) => ({ ...p, soil: { wall: "left", pos: p.room.length / 2 } }))
-                }
+                onClick={() => addAndSelect((p, id) => addOpening(p, "door", id), "door")}
               >
-                + Soil pipe
+                + Door
               </button>
-            )}
-            {!plan.drain && (
               <button
                 className={btn}
-                onClick={() =>
-                  s.edit((p) => ({ ...p, drain: { x: p.room.width / 2, y: p.room.length / 2 } }))
-                }
+                onClick={() => addAndSelect((p, id) => addOpening(p, "window", id), "window")}
               >
-                + Floor drain
+                + Window
               </button>
-            )}
-          </div>
-        </section>
-        <ProductPicker />
+              <button
+                className={btn}
+                onClick={() => addAndSelect((p, id) => addShowerArea(p, id), "shower")}
+              >
+                + Shower area
+              </button>
+              <button
+                className={btn}
+                onClick={() => addAndSelect((p, id) => addPartition(p, "glass", id), "glass")}
+              >
+                + Glass screen
+              </button>
+              <button
+                className={btn}
+                onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id), "wall")}
+              >
+                + Dividing wall
+              </button>
+              <button
+                className={btn}
+                onClick={() => addAndSelect((p, id) => addPartition(p, "wall", id, 1200), "wall")}
+              >
+                + Half wall
+              </button>
+              {!plan.soil && (
+                <button
+                  className={btn}
+                  onClick={() =>
+                    s.edit((p) => ({ ...p, soil: { wall: "left", pos: p.room.length / 2 } }))
+                  }
+                >
+                  + Soil pipe
+                </button>
+              )}
+              {!plan.drain && (
+                <button
+                  className={btn}
+                  onClick={() =>
+                    s.edit((p) => ({ ...p, drain: { x: p.room.width / 2, y: p.room.length / 2 } }))
+                  }
+                >
+                  + Floor drain
+                </button>
+              )}
+            </div>
+          </section>
+          <ProductPicker />
+        </fieldset>
       </aside>
 
       {/* centre: the plan */}
@@ -259,6 +263,20 @@ export function PlanPage() {
             title="Ctrl+Y"
           >
             ↷ Redo
+          </button>
+          <button
+            className={`${btn} ${locked ? "border-amber-500 bg-amber-500 text-white hover:bg-amber-600" : ""}`}
+            onClick={() => {
+              s.setMeta({ locked: !locked });
+              s.showNotice(
+                locked
+                  ? "Unlocked: you can change the design again."
+                  : "Locked: the design can be looked at in 2D, 3D and walk inside, but not changed.",
+              );
+            }}
+            title={locked ? "Click to allow changes again" : "Stop any changes to this design"}
+          >
+            {locked ? "🔒 Locked" : "🔓 Lock design"}
           </button>
           <div className="ml-3 flex overflow-hidden rounded-md border border-neutral-300">
             {(
@@ -313,7 +331,9 @@ export function PlanPage() {
 
       {/* right: selected thing + checks */}
       <aside className="w-80 shrink-0 space-y-5 overflow-y-auto border-l border-neutral-200 bg-white p-3.5">
-        <SelectedPanel plan={plan} />
+        <fieldset disabled={locked}>
+          <SelectedPanel plan={plan} />
+        </fieldset>
         <section>
           <h3 className={h3}>
             Layout checks{" "}
@@ -469,44 +489,88 @@ function ProductPicker() {
       </div>
       {load.state === "loading" && <p className="mt-2 text-xs text-neutral-500">Loading…</p>}
       {load.state === "error" && <p className="mt-2 text-xs text-red-600">{load.message}</p>}
-      <ul className="mt-2 max-h-80 overflow-y-auto rounded border border-neutral-100">
-        {list.slice(0, 60).map((p) => (
-          <li
+      <p className="mt-2 text-[11px] text-neutral-500">Click a picture to add it to the room.</p>
+      <div className="mt-1 grid max-h-[28rem] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5">
+        {list.slice(0, 80).map((p) => (
+          <button
             key={p.id}
-            className="flex items-center gap-2 border-b border-neutral-100 px-2 py-1.5 last:border-0"
+            title={`${p.name} (${p.brand} ${p.code})`}
+            onClick={() => addAndSelect((pl, id) => addProduct(pl, p, id), p.category)}
+            className="group flex flex-col overflow-hidden rounded-md border border-neutral-200 bg-neutral-50 text-left hover:border-blue-500"
           >
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-medium" title={p.name}>
-                {p.name}
-              </div>
-              <div className="text-[11px] text-neutral-500">
-                {p.brand} {p.code} · {p.sizeMm.w}×{p.sizeMm.d} mm
+            <div className="flex h-24 items-center justify-center bg-[#f4f4f2] p-1">
+              {p.photo ? (
+                <img
+                  src={`/photos/${p.photo}`}
+                  alt=""
+                  loading="lazy"
+                  className="max-h-full max-w-full object-contain mix-blend-multiply"
+                />
+              ) : (
+                <span className="text-[11px] text-neutral-400">No photo</span>
+              )}
+            </div>
+            <div className="px-1.5 py-1">
+              <div className="line-clamp-2 text-[12px] leading-tight font-medium">{p.name}</div>
+              <div className="mt-0.5 text-[10px] text-neutral-500">
+                {p.brand} · {p.sizeMm.w}×{p.sizeMm.d} mm
               </div>
             </div>
-            <button
-              className={btn}
-              onClick={() => addAndSelect((pl, id) => addProduct(pl, p, id), p.category)}
-            >
-              Add
-            </button>
-          </li>
+          </button>
         ))}
-        {list.length > 60 && (
-          <li className="px-2 py-1.5 text-[11px] text-neutral-500">
-            {list.length - 60} more: search to narrow down
-          </li>
-        )}
-        {load.state === "ok" && !list.length && (
-          <li className="px-2 py-1.5 text-xs text-neutral-500">Nothing matches.</li>
-        )}
-      </ul>
+      </div>
+      {list.length > 80 && (
+        <p className="mt-1 text-[11px] text-neutral-500">
+          {list.length - 80} more: search or pick a type
+        </p>
+      )}
+      {load.state === "ok" && !list.length && (
+        <p className="mt-1 text-xs text-neutral-500">Nothing matches.</p>
+      )}
     </section>
   );
 }
 
 function SelectedPanel({ plan }: { plan: Plan }) {
-  const { selectedId, edit, select } = usePlanStore();
+  const { selectedId, selection, edit, select, alignSelected } = usePlanStore();
   const item = plan.items.find((i) => i.id === selectedId);
+  const picked = plan.items.filter((i) => selection.includes(i.id) && i.kind === "product");
+
+  if (selection.length >= 2)
+    return (
+      <section>
+        <h3 className={h3}>{selection.length} selected</h3>
+        <ul className="mb-2 space-y-0.5 text-[13px]">
+          {plan.items
+            .filter((i) => selection.includes(i.id))
+            .map((i) => (
+              <li key={i.id} className="flex items-center justify-between gap-2">
+                <span className="truncate">{nameOf(i)}</span>
+                <button
+                  className="text-xs text-neutral-500 underline"
+                  onClick={() => select(i.id, true)}
+                >
+                  untick
+                </button>
+              </li>
+            ))}
+        </ul>
+        <button
+          className="w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+          disabled={picked.length < 2}
+          onClick={alignSelected}
+        >
+          ⇅ Line up these {picked.length}
+        </button>
+        <p className="mt-1.5 text-[11px] text-neutral-500">
+          Puts them on one wall, centred together, at matching heights: basin on the pedestal or
+          vanity, tap on the basin, health faucet beside the WC. You can still move each one after.
+        </p>
+        <button className="mt-2 text-xs text-neutral-500 underline" onClick={() => select(null)}>
+          Clear selection
+        </button>
+      </section>
+    );
   const opening = plan.openings.find((o) => o.id === selectedId);
 
   if (item)
@@ -514,6 +578,9 @@ function SelectedPanel({ plan }: { plan: Plan }) {
       <section>
         <h3 className={h3}>Selected</h3>
         <div className="text-[15px] font-semibold">{nameOf(item)}</div>
+        <p className="text-[11px] text-neutral-500">
+          Tip: Shift+click more items (e.g. pedestal, basin, tap), then &quot;Line up&quot;.
+        </p>
         {item.kind === "product" && (
           <div className="text-xs text-neutral-500">
             {item.code} · {CATEGORY_NAMES[item.category]} · {item.mount} · {item.w} W × {item.d} D

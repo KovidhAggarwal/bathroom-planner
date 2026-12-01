@@ -1,5 +1,60 @@
 @import "tailwindcss";
 
+/* Colours used by the 2D plan (SVG) */
+:root {
+  --page-bg: #f3f3f1;
+  --page-fg: #222;
+  --plan-floor: #fbfbf9;
+  --plan-grid: #e5e5e2;
+  --plan-grid2: #cfcfca;
+}
+
+/*
+ * Dark theme (default). Tailwind v4 draws every colour from a CSS variable, so swapping the
+ * variables here re-colours the whole app: white panels become dark grey, dark text becomes light.
+ */
+html.dark {
+  color-scheme: dark;
+  --page-bg: #1b1c1f;
+  --page-fg: #e3e3e6;
+  --plan-floor: #2a2c30;
+  --plan-grid: #34363b;
+  --plan-grid2: #45474d;
+
+  --color-white: #222327;
+  --color-neutral-50: #27282c;
+  --color-neutral-100: #2d2e33;
+  --color-neutral-200: #3a3c41;
+  --color-neutral-300: #4b4d53;
+  --color-neutral-400: #6c6e75;
+  --color-neutral-500: #9a9ca3;
+  --color-neutral-600: #b3b5bb;
+  --color-neutral-700: #c7c9ce;
+  --color-neutral-800: #dcdde1;
+  --color-neutral-900: #ececef;
+
+  --color-blue-50: #1d2a40;
+  --color-blue-200: #2c4670;
+  --color-blue-900: #c3d6f7;
+  --color-sky-100: #1c3443;
+  --color-sky-300: #3a7ea3;
+  --color-amber-50: #352b17;
+  --color-amber-100: #47391c;
+  --color-amber-300: #7a5f2a;
+  --color-amber-800: #e7c88d;
+  --color-amber-900: #f3dba9;
+  --color-green-600: #4ade80;
+  --color-red-600: #f87171;
+}
+
+/* keep white text on the coloured buttons in dark mode */
+html.dark :is(.bg-blue-600, .bg-amber-500, .bg-amber-600).text-white {
+  color: #fff;
+}
+html.dark .bg-neutral-800.text-white {
+  color: #18191c;
+}
+
 html,
 body,
 #root {
@@ -8,6 +63,6 @@ body,
 }
 body {
   font-family: system-ui, "Segoe UI", sans-serif;
-  background: #f3f3f1;
-  color: #222;
+  background: var(--page-bg);
+  color: var(--page-fg);
 }

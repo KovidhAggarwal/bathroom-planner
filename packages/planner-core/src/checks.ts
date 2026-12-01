@@ -10,6 +10,7 @@ import {
   toWorld,
   type Rect,
 } from "./geometry";
+import { itemElevation } from "./heights";
 import type { PlacedItem, Plan } from "./project";
 
 /**
@@ -44,6 +45,8 @@ export function isSolid(it: PlacedItem): boolean {
 /** Free floor wanted in front of a WC (750 x 600) or basin (max(w,700) x 600). */
 export function clearZone(it: PlacedItem): Rect | null {
   if (it.kind !== "product") return null;
+  // a pedestal is part of the basin above it; the basin has its own zone
+  if (it.part === "pedestal" || it.part === "half-pedestal") return null;
   const spec =
     it.category === "wc"
       ? { w: 750, d: 600 }
@@ -54,6 +57,24 @@ export function clearZone(it: PlacedItem): Rect | null {
           : null;
   if (!spec) return null;
   return localRect(it, -spec.w / 2, it.d / 2, spec.w / 2, it.d / 2 + spec.d);
+}
+
+/** Height range an item takes up (mm). Shower areas and items without a height count as full height. */
+function heightRange(it: PlacedItem): [number, number] {
+  if (it.kind !== "product" || !it.h) return [0, Infinity];
+  const e = itemElevation(it);
+  return [e, e + it.h];
+}
+
+/**
+ * Two items clash only if they overlap on the plan AND in height, so a basin sitting on its
+ * pedestal, or a wall-hung basin above a floor cabinet, is fine.
+ */
+export function clash(a: PlacedItem, b: PlacedItem): boolean {
+  if (!overlap(bbox(a), bbox(b), 5)) return false;
+  const [a0, a1] = heightRange(a);
+  const [b0, b1] = heightRange(b);
+  return a0 < b1 - 15 && b0 < a1 - 15;
 }
 
 export function runChecks(plan: Plan): CheckResult {
@@ -81,7 +102,7 @@ export function runChecks(plan: Plan): CheckResult {
     for (let j = i + 1; j < solid.length; j++) {
       const a = solid[i]!;
       const b = solid[j]!;
-      if (overlap(bbox(a), bbox(b), 5)) {
+      if (clash(a, b)) {
         add("error", `${nameOf(a)} and ${nameOf(b)} overlap.`, a.id, b.id);
         fitOk = false;
       }

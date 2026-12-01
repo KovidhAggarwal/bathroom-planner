@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   Project,
   ProjectSummary,
+  alignItems,
   canRedo,
   canUndo,
   createHistory,
@@ -20,7 +21,10 @@ type Meta = Omit<Project, "plan">;
 interface PlanStore {
   meta: Meta | null;
   history: History<Plan> | null;
+  /** The main selected thing (the last one clicked). */
   selectedId: string | null;
+  /** Everything selected (Shift/Ctrl+click adds more), for "Line up". */
+  selection: string[];
   saveState: SaveState;
   saveError: string | null;
   projects: ProjectSummary[];
@@ -40,8 +44,12 @@ interface PlanStore {
   dragEnd: (fn?: (p: Plan) => Plan) => void;
   undo: () => void;
   redo: () => void;
-  select: (id: string | null) => void;
-  setMeta: (patch: Partial<Pick<Meta, "name" | "customer" | "notes">>) => void;
+  /** additive = Shift/Ctrl+click: add to / remove from the selection. */
+  select: (id: string | null, additive?: boolean) => void;
+  setMeta: (patch: Partial<Pick<Meta, "name" | "customer" | "notes" | "locked">>) => void;
+  /** Line up the selected products (pedestal + basin + tap, WC + health faucet...). */
+  alignSelected: () => void;
+  showNotice: (msg: string) => void;
 
   refreshList: () => Promise<void>;
   open: (id: string) => Promise<void>;
@@ -77,6 +85,7 @@ export const usePlanStore = create<PlanStore>((set, get) => {
       history: createHistory(plan),
       version: p.updatedAt,
       selectedId: null,
+      selection: [],
       saveState: "saved",
       saveError: null,
       conflict: null,
@@ -94,6 +103,7 @@ export const usePlanStore = create<PlanStore>((set, get) => {
     meta: null,
     history: null,
     selectedId: null,
+    selection: [],
     saveState: "saved",
     saveError: null,
     projects: [],
@@ -104,35 +114,52 @@ export const usePlanStore = create<PlanStore>((set, get) => {
 
     edit: (fn) => {
       const h = get().history;
-      if (!h) return;
+      if (!h || get().meta?.locked) return; // locked designs can't change
       const next = fn(h.present);
       if (next !== h.present) changed(push(h, next));
     },
-    dragStart: () => set({ dragBase: get().history?.present ?? null }),
+    dragStart: () => {
+      if (!get().meta?.locked) set({ dragBase: get().history?.present ?? null });
+    },
     dragMove: (fn) => {
       const h = get().history;
-      if (h) set({ history: replace(h, fn(h.present)) });
+      if (h && get().dragBase) set({ history: replace(h, fn(h.present)) });
     },
     dragEnd: (fn) => {
       const { history: h, dragBase } = get();
       if (!h) return;
+      if (!dragBase) return; // no drag was started (e.g. the design is locked)
       const final = fn ? fn(h.present) : h.present;
       set({ dragBase: null });
-      if (!dragBase || JSON.stringify(final) === JSON.stringify(dragBase)) {
-        set({ history: replace(h, dragBase ?? final) });
+      if (JSON.stringify(final) === JSON.stringify(dragBase)) {
+        set({ history: replace(h, dragBase) });
         return;
       }
       changed(push(replace(h, dragBase), final));
     },
     undo: () => {
       const h = get().history;
-      if (h && canUndo(h)) changed(undo(h));
+      if (h && canUndo(h) && !get().meta?.locked) changed(undo(h));
     },
     redo: () => {
       const h = get().history;
-      if (h && canRedo(h)) changed(redo(h));
+      if (h && canRedo(h) && !get().meta?.locked) changed(redo(h));
     },
-    select: (id) => set({ selectedId: id }),
+    select: (id, additive = false) => {
+      if (id === null) return set({ selectedId: null, selection: [] });
+      if (!additive) return set({ selectedId: id, selection: [id] });
+      const cur = get().selection;
+      const selection = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      set({ selection, selectedId: selection[selection.length - 1] ?? null });
+    },
+    alignSelected: () => {
+      const { history, selection } = get();
+      if (!history) return;
+      const r = alignItems(history.present, selection);
+      get().edit(() => r.plan);
+      notify(r.message);
+    },
+    showNotice: (msg) => notify(msg),
     setMeta: (patch) => {
       const m = get().meta;
       if (m)

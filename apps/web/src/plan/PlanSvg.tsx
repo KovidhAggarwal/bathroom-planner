@@ -249,7 +249,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const layerRef = useRef<SVGGElement>(null);
   const drag = useRef<Drag | null>(null);
-  const { selectedId, select, dragStart, dragMove, dragEnd } = usePlanStore();
+  const { selectedId, selection, select, dragStart, dragMove, dragEnd } = usePlanStore();
   const { room } = plan;
   const T = room.wallThickness;
 
@@ -265,8 +265,14 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
   const begin = (e: RPointerEvent, d: Drag, id: string | null) => {
     e.stopPropagation();
     e.preventDefault();
-    select(id);
     svgRef.current!.focus({ preventScroll: true });
+    // Shift or Ctrl + click: add to the selection (for "Line up"), no dragging
+    if (id && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      select(id, true);
+      return;
+    }
+    select(id);
+    if (usePlanStore.getState().meta?.locked) return; // locked: select only
     try {
       svgRef.current!.setPointerCapture(e.pointerId); // keep getting moves even off the plan
     } catch {
@@ -294,13 +300,24 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
     dragEnd(d.kind === "item" ? (pl) => dropItem(pl, d.id) : undefined);
   };
 
+  // drawing order: shower area, vanity, floor items, wall items, then small fittings on top
+  // (so a tap stays visible on its basin, and a basin on its pedestal)
+  const SMALL = ["faucet", "shower", "diverter", "accessory"];
   const ORDER = (it: PlacedItem) =>
-    it.kind === "shower-area" ? 0 : it.category === "vanity" ? 1 : it.mount === "wall" ? 3 : 2;
+    it.kind === "shower-area"
+      ? 0
+      : it.category === "vanity"
+        ? 1
+        : SMALL.includes(it.category)
+          ? 4
+          : it.mount === "wall" || it.mount === "counter"
+            ? 3
+            : 2;
   const items = [...plan.items].sort((a, b) => ORDER(a) - ORDER(b));
   const sel = plan.items.find((i) => i.id === selectedId);
   const sp = soilPoint(plan);
   const selCls = (id: string) =>
-    selectedId === id ? "outline-sel" : result.bad.has(id) ? "outline-bad" : "";
+    selection.includes(id) ? "outline-sel" : result.bad.has(id) ? "outline-bad" : "";
 
   return (
     <svg
@@ -316,23 +333,23 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
       <style>{`
         .outline-sel > * { stroke: #2563eb !important; }
         .outline-bad > * { stroke: #dc2626 !important; }
-        .lbl { font: 600 64px system-ui, sans-serif; fill: #333; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-        .lbl-s { font: 600 48px system-ui, sans-serif; fill: #666; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-        .dim { stroke: #777; stroke-width: 6; }
-        .dim-t { font: 600 70px system-ui, sans-serif; fill: #555; text-anchor: middle; }
+        .lbl { font: 600 64px system-ui, sans-serif; fill: var(--color-neutral-800); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+        .lbl-s { font: 600 48px system-ui, sans-serif; fill: var(--color-neutral-600); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+        .dim { stroke: var(--color-neutral-500); stroke-width: 6; }
+        .dim-t { font: 600 70px system-ui, sans-serif; fill: var(--color-neutral-600); text-anchor: middle; }
       `}</style>
       <g ref={layerRef}>
         {/* floor with a 100 mm grid and 1 m lines */}
         <defs>
           <pattern id="g100" width={100} height={100} patternUnits="userSpaceOnUse">
-            <path d="M100,0 L0,0 0,100" fill="none" stroke="#e5e5e2" strokeWidth={3} />
+            <path d="M100,0 L0,0 0,100" fill="none" stroke="var(--plan-grid)" strokeWidth={3} />
           </pattern>
           <pattern id="g1000" width={1000} height={1000} patternUnits="userSpaceOnUse">
             <rect width={1000} height={1000} fill="url(#g100)" />
-            <path d="M1000,0 L0,0 0,1000" fill="none" stroke="#cfcfca" strokeWidth={6} />
+            <path d="M1000,0 L0,0 0,1000" fill="none" stroke="var(--plan-grid2)" strokeWidth={6} />
           </pattern>
         </defs>
-        <rect x={0} y={0} width={room.width} height={room.length} fill="#fbfbf9" />
+        <rect x={0} y={0} width={room.width} height={room.length} fill="var(--plan-floor)" />
         <rect x={0} y={0} width={room.width} height={room.length} fill="url(#g1000)" />
         {/* walls */}
         <g className="fill-neutral-700">

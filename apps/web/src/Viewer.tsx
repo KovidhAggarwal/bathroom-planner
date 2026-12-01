@@ -14,6 +14,7 @@ import { Suspense, useEffect, useMemo } from "react";
 import { Box3, Vector3 } from "three";
 import type { PublicProduct } from "@bp/catalog-schema";
 import { boxM, layoutSideBySide, type Placed } from "./layout";
+import { sceneColors, useTheme } from "./theme";
 
 const modelUrl = (p: PublicProduct) => `/models/${p.model.file}`;
 
@@ -126,12 +127,13 @@ export function Viewer({ selected, list, showSizeBox, onPick }: ViewerProps) {
   }, [selected, list]);
   const box = useMemo(() => boxOf(placed), [placed]);
   const key = placed.map((p) => p.product.id).join(",");
+  const bg = sceneColors(useTheme((t) => t.dark)).background;
 
   return (
     <>
       {/* "demand": only draw when something changes. Keeps weak Intel graphics cool. */}
       <Canvas frameloop="demand" dpr={[1, 1.5]} camera={{ fov: 35, position: [2, 1.5, 3] }}>
-        <color attach="background" args={["#e9e9e6"]} />
+        <color attach="background" args={[bg]} />
         <hemisphereLight args={["#ffffff", "#999999", 0.6]} />
         <directionalLight position={[2, 4, 3]} intensity={1.2} />
         {/* Studio reflections for chrome, built locally (no internet HDR files) */}
@@ -164,8 +166,8 @@ export function Viewer({ selected, list, showSizeBox, onPick }: ViewerProps) {
           infiniteGrid
           cellSize={0.1}
           sectionSize={1}
-          cellColor="#d0d0cc"
-          sectionColor="#a8a8a4"
+          cellColor={bg === "#25272b" ? "#3a3c41" : "#d0d0cc"}
+          sectionColor={bg === "#25272b" ? "#55575d" : "#a8a8a4"}
           fadeDistance={25}
           position={[0, 0.0005, 0]}
         />

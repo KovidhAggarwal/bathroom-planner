@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Category, Mount, OriginRule } from "@bp/catalog-schema";
+import { Category, Mount, OriginRule, Part } from "@bp/catalog-schema";
 
 /**
  * Plan coordinates, all in mm:
@@ -79,6 +79,8 @@ export const ProductItem = z.object({
   mount: Mount,
   /** How the GLB's origin is defined (decides what "elevation" means). */
   originRule: OriginRule.optional(),
+  /** Pedestal-only products are "pedestal" / "half-pedestal". */
+  part: Part.optional(),
   /** Product height from the drawing, mm. */
   h: z.number().positive().optional(),
   /**
@@ -130,6 +132,8 @@ export const Project = z.object({
   name: z.string().min(1).max(200),
   customer: z.string().max(200),
   notes: z.string().max(5000),
+  /** Locked designs can be looked at (2D, 3D, walk inside) but not changed. */
+  locked: z.boolean().default(false),
   plan: Plan,
   createdAt: z.string(), // ISO
   updatedAt: z.string(), // ISO
