@@ -5,3 +5,7 @@ dist/
 .env
 # Built by the importer (pnpm import:productdb), never hand-edited
 data/
+
+# licence server: local secrets and local database
+.dev.vars
+.wrangler/

@@ -12,6 +12,7 @@ import {
   saveProject,
   type Db,
 } from "@bp/db";
+import type { LicenceKeeper } from "./licence";
 
 export interface ServerOptions {
   db: Db;
@@ -21,10 +22,18 @@ export interface ServerOptions {
   assetsDir?: string;
   /** Built web app to serve at / (optional; in dev Vite serves it). */
   webDist?: string;
+  /** The shop's licence (desktop app). Without one, nothing is locked. */
+  licence?: LicenceKeeper;
 }
 
 /** The local API. Customer routes never include prices (they live in shop_products only). */
-export async function buildServer({ db, dataDir, assetsDir = dataDir, webDist }: ServerOptions) {
+export async function buildServer({
+  db,
+  dataDir,
+  assetsDir = dataDir,
+  webDist,
+  licence,
+}: ServerOptions) {
   const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 });
 
   app.setErrorHandler((err, _req, reply) => {
@@ -36,6 +45,35 @@ export async function buildServer({ db, dataDir, assetsDir = dataDir, webDist }:
   });
 
   app.get("/api/health", async () => ({ ok: true }));
+
+  // ---- the shop's licence: sign in once, then the planner works (offline too) ----
+  app.get("/api/licence", async () => licence?.state() ?? { required: false });
+  app.post<{ Body: { username?: unknown; password?: unknown } }>(
+    "/api/licence/sign-in",
+    async (req, reply) => {
+      if (!licence?.required) return { required: false };
+      const { username, password } = req.body ?? {};
+      if (typeof username !== "string" || typeof password !== "string" || !username || !password)
+        return reply.code(400).send({ error: "Enter your username and password" });
+      try {
+        await licence.signIn(username, password);
+      } catch (e) {
+        return reply.code(401).send({ error: e instanceof Error ? e.message : String(e) });
+      }
+      return licence.state();
+    },
+  );
+  app.post("/api/licence/sign-out", async () => {
+    await licence?.signOut();
+    return licence?.state() ?? { required: false };
+  });
+  // Without a valid licence the planner's data stays locked.
+  app.addHook("onRequest", async (req, reply) => {
+    if (!licence?.required || !req.url.startsWith("/api/")) return;
+    if (req.url.startsWith("/api/licence") || req.url === "/api/health") return;
+    if (!licence.isValid())
+      return reply.code(401).send({ error: "Please sign in", code: "licence" });
+  });
   app.get("/api/products", async () => listPublicProducts(db));
 
   // ---- customer designs ----

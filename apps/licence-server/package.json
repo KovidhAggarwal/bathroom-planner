@@ -1,0 +1,19 @@
+{
+  "name": "@bp/licence-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8799",
+    "db:local": "wrangler d1 migrations apply bp-licences --local",
+    "deploy": "wrangler d1 migrations apply bp-licences --remote && wrangler deploy",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9",
+    "wrangler": "^4.170.0"
+  }
+}

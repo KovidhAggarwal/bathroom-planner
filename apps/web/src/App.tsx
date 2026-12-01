@@ -3,6 +3,7 @@ import { PlanPage } from "./plan/PlanPage";
 import { ProductsPage } from "./ProductsPage";
 import { useTheme } from "./theme";
 import { BrandPicker } from "./brand";
+import { AccountMenu } from "./licence";
 
 type Page = "plan" | "products";
 const PAGES: [Page, string][] = [
@@ -35,9 +36,12 @@ export function App() {
         <div className="ml-4">
           <BrandPicker />
         </div>
+        <div className="ml-auto">
+          <AccountMenu />
+        </div>
         <button
           onClick={toggle}
-          className="ml-auto rounded-md px-3 py-1.5 text-sm hover:bg-neutral-100"
+          className="rounded-md px-3 py-1.5 text-sm hover:bg-neutral-100"
           title="Switch between dark and light look"
         >
           {dark ? "☀ Light" : "🌙 Dark"}

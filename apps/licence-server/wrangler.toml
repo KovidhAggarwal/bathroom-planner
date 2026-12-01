@@ -1,0 +1,12 @@
+# Licence server for Bathroom Planner: shop logins, subscriptions, admin page.
+# Local test: pnpm --filter @bp/licence-server db:local, then dev (secrets from .dev.vars).
+# Going live: see README.md in this folder.
+name = "bp-licences"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bp-licences"
+database_id = "00000000-0000-0000-0000-000000000000" # replaced with the real id when going live
+migrations_dir = "migrations"

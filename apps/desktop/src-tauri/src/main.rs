@@ -18,6 +18,10 @@ use tauri_plugin_updater::UpdaterExt;
 /// Fixed port, so the web app's saved settings (theme, last design) survive restarts.
 const PORT: u16 = 47821;
 
+/// The licence server (shop sign-in and subscriptions). Empty = no sign-in needed.
+/// Set to the Cloudflare address once it is live (see apps/licence-server/README.md).
+const LICENCE_URL: &str = "";
+
 struct Server(Mutex<Option<Child>>);
 
 /// Windows can give paths like \\?\C:\...; plain C:\... is safer to hand to Node.
@@ -87,6 +91,7 @@ fn start_server(app: &tauri::App, port: u16) -> Result<Child, String> {
         .env("BP_WEB", res.join("web"))
         .env("BP_SEED_DB", res.join("seed.sqlite"))
         .env("BP_MIGRATIONS", server.join("migrations"))
+        .env("BP_LICENCE_URL", LICENCE_URL)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
         .stderr(Stdio::from(err_log));
