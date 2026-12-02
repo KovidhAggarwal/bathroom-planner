@@ -57,6 +57,22 @@ export const ADMIN_PAGE = /* html */ `<!doctype html>
       </table>
     </div>
 
+    <form id="prices" class="card">
+      <h2>Online payments (Razorpay) <span id="rzStatus" class="tag"></span></h2>
+      <div class="mut" id="rzNote" style="margin-bottom:10px"></div>
+      <label>Monthly price ₹ <input name="price_month" type="number" min="0" style="width:110px"></label>
+      <label>Yearly price ₹ <input name="price_year" type="number" min="0" style="width:110px"></label>
+      <label>Computers for shops that buy online <input name="new_shop_devices" type="number" min="1" max="50" style="width:80px"></label>
+      <label>Your phone / WhatsApp (shown on the buy page) <input name="contact" maxlength="60"></label>
+      <br><button class="main">Save</button>
+      <span class="mut">Buy page for new shops: <a href="/buy" target="_blank">/buy</a> · renew page: <a href="/renew" target="_blank">/renew</a></span>
+      <h2 style="margin-top:16px">Recent online payments</h2>
+      <table>
+        <thead><tr><th>Started</th><th>Shop</th><th>Username</th><th>Plan</th><th>Amount</th><th>Status</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+    </form>
+
     <form id="add" class="card">
       <h2>Add a shop</h2>
       <label>Shop name <input name="name" required></label>
@@ -163,7 +179,37 @@ async function load() {
   data = await api("/shops");
   show(true);
   render();
+  await loadPay();
 }
+
+async function loadPay() {
+  const p = await api("/settings");
+  const f = $("#prices");
+  if (document.activeElement?.form !== f)
+    for (const k of ["price_month", "price_year", "new_shop_devices", "contact"]) f[k].value = p.settings[k] ?? "";
+  const st = $("#rzStatus");
+  st.textContent = p.razorpay === "live" ? "Live" : p.razorpay === "test" ? "Test mode" : "Not connected";
+  st.className = "tag " + (p.razorpay === "live" ? "ok" : p.razorpay === "test" ? "soon" : "off");
+  $("#rzNote").textContent = p.razorpay === "not set"
+    ? "Razorpay keys are not added yet, so the buy page says online payment is not open. You can still add shops by hand below."
+    : (p.webhook ? "" : "Webhook secret not added yet: payments still work, but add it so a payment is never missed if the shop closes the page.");
+  const label = { month: "1 month", year: "1 year" };
+  $("#orders").innerHTML = p.orders.map((o) => "<tr><td>" + esc(new Date(o.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })) + "</td><td>" +
+    esc(o.shop || (o.kind === "renew" ? "(renewal)" : "")) + (o.phone ? '<div class="mut">' + esc(o.phone) + "</div>" : "") + "</td><td>" + esc(o.username) +
+    "</td><td>" + esc(label[o.plan] || o.plan) + (o.kind === "renew" ? " renewal" : " new shop") + "</td><td>₹" + o.amount + "</td><td>" +
+    (o.status === "paid" ? '<span class="tag ok">Paid</span>' : '<span class="tag soon">Not paid</span><div class="mut">left without paying</div>') + "</td></tr>").join("") ||
+    '<tr><td colspan="6" class="mut">None yet</td></tr>';
+}
+
+$("#prices").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  try {
+    await api("/settings", "PUT", { price_month: f.price_month.value, price_year: f.price_year.value, new_shop_devices: f.new_shop_devices.value, contact: f.contact.value });
+    say("Saved", true);
+    await loadPay();
+  } catch (err) { say(err.message); }
+});
 
 $("#login").addEventListener("submit", async (e) => {
   e.preventDefault();

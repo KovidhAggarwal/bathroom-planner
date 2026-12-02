@@ -12,7 +12,13 @@ interface Licence {
 type LicenceState =
   | { required: false }
   | { required: true; ok: true; licence: Licence; lastChecked: string | null }
-  | { required: true; ok: false; reason: "signed-out" | "expired" | "refused"; message: string };
+  | {
+      required: true;
+      ok: false;
+      reason: "signed-out" | "expired" | "refused";
+      message: string;
+      user?: string;
+    };
 
 const useLicence = create<{ st: LicenceState | null; load: () => Promise<void> }>((set) => ({
   st: null,
@@ -36,6 +42,9 @@ async function post(path: string, body?: unknown): Promise<LicenceState> {
   if (!r.ok) throw new Error(j.error ?? `Error ${r.status}`);
   return j as LicenceState;
 }
+
+/** Opens our buy / renew page (Razorpay) in the PC's normal browser. */
+const openPay = (page: "buy" | "renew") => post("/api/licence/pay", { page });
 
 /** Days from today (India) to a YYYY-MM-DD date. */
 function daysUntil(date: string): number {
@@ -66,12 +75,30 @@ export function LicenceGate({ children }: { children: ReactNode }) {
 }
 
 function SignIn({ st }: { st: Extract<LicenceState, { ok: false }> }) {
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(st.user ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => first.current?.focus(), []);
+  const canRenew = st.reason !== "signed-out" && !!st.user;
+
+  async function checkAgain() {
+    setChecking(true);
+    setError(null);
+    try {
+      const r = (await post("/api/licence/check")) as LicenceState & { offline?: boolean };
+      useLicence.setState({ st: r });
+      if (r.offline) setError("Cannot reach the licence server. Please check the internet.");
+      else if (r.required && !r.ok)
+        setError("Not paid yet. If you just paid, wait a minute and check again.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setChecking(false);
+    }
+  }
 
   return (
     <div className="flex h-full items-center justify-center p-6">
@@ -101,6 +128,30 @@ function SignIn({ st }: { st: Extract<LicenceState, { ok: false }> }) {
           <p className="rounded-md bg-amber-50 p-2.5 text-sm text-amber-900">{st.message}</p>
         )}
         {error && <p className="rounded-md bg-red-50 p-2.5 text-sm text-red-700">{error}</p>}
+        {canRenew && (
+          <div className="space-y-2 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm">
+            <div className="text-blue-900">
+              Pay online to continue (UPI, card or net banking). It opens in your browser.
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-md bg-blue-600 py-1.5 font-semibold text-white hover:bg-blue-700"
+                onClick={() => openPay("renew").catch((e: Error) => setError(e.message))}
+              >
+                Pay &amp; renew
+              </button>
+              <button
+                type="button"
+                disabled={checking}
+                className="flex-1 rounded-md border border-blue-200 bg-white py-1.5 hover:bg-blue-50 disabled:opacity-60"
+                onClick={checkAgain}
+              >
+                {checking ? "Checking…" : "I've paid, check again"}
+              </button>
+            </div>
+          </div>
+        )}
         <label className="block text-sm">
           <span className="text-neutral-600">Username</span>
           <input
@@ -129,6 +180,28 @@ function SignIn({ st }: { st: Extract<LicenceState, { ok: false }> }) {
         >
           {busy ? "Signing in…" : "Sign in"}
         </button>
+        <p className="text-center text-sm text-neutral-500">
+          New shop?{" "}
+          <button
+            type="button"
+            className="text-blue-700 underline"
+            onClick={() => openPay("buy").catch((e: Error) => setError(e.message))}
+          >
+            Buy the planner
+          </button>
+          {!canRenew && (
+            <>
+              {" · "}Subscription ended?{" "}
+              <button
+                type="button"
+                className="text-blue-700 underline"
+                onClick={() => openPay("renew").catch((e: Error) => setError(e.message))}
+              >
+                Renew
+              </button>
+            </>
+          )}
+        </p>
       </form>
     </div>
   );
@@ -169,6 +242,19 @@ export function AccountMenu() {
               </div>
             )}
           </div>
+          <button
+            className={
+              left <= 7
+                ? "w-full rounded-md bg-blue-600 py-1.5 font-semibold text-white hover:bg-blue-700"
+                : "w-full rounded-md border border-neutral-300 py-1.5 hover:bg-neutral-100"
+            }
+            onClick={() => {
+              void openPay("renew");
+              setOpen(false);
+            }}
+          >
+            Pay &amp; renew online
+          </button>
           <button
             className="w-full rounded-md border border-neutral-300 py-1.5 hover:bg-neutral-100"
             onClick={async () => {

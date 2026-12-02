@@ -46,3 +46,36 @@ Add your own shop in `/admin` **before** step 6, so you can sign in yourself.
 `licence-signing.key` signs licences; the app has the matching public key in
 `apps/api/src/licence.ts`. Keep a backup (a copy is in `Documents\bathroom-planner-backups\signing-key`).
 If it ever leaks, make a new pair, update both places and release a new version.
+
+**Live since 3 Dec 2026:** <https://bp-licences.bp-licence-server.workers.dev/admin>
+(admin password: `Documents\bathroom-planner-backups\admin-password.txt`).
+
+## Online payments (Razorpay)
+
+Pages: `/buy` (a new shop pays and gets its login at once) and `/renew` (a shop pays to add months;
+the app's **Pay & renew** button opens it with the username filled in). Prices, computers for new
+shops and your phone number are set on the admin page. Every online payment also shows there.
+
+Until the Razorpay keys are added, the pages say "online payment is not open yet".
+
+Turning it on:
+
+1. Sign up at <https://razorpay.com> and finish the business details (KYC) for live payments.
+   Test mode works straight away.
+2. Razorpay dashboard → Account & Settings → **API keys** → generate. Then in a terminal:
+   ```
+   cd apps/licence-server
+   npx wrangler secret put RAZORPAY_KEY_ID
+   npx wrangler secret put RAZORPAY_KEY_SECRET
+   ```
+   (paste each value when asked; test keys start with `rzp_test_`, live keys with `rzp_live_`).
+3. Razorpay → Account & Settings → **Webhooks** → add:
+   URL `https://bp-licences.bp-licence-server.workers.dev/v1/pay/webhook`,
+   a secret you make up, events `payment.captured` and `order.paid`. Then
+   `npx wrangler secret put RAZORPAY_WEBHOOK_SECRET` with that same secret.
+4. Keep "automatic capture" on (Razorpay's default).
+
+Going from test to live: repeat step 2 and 3 with the live keys (secrets are simply replaced).
+
+Local test: add `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` and
+`RAZORPAY_API` (a pretend Razorpay's address) to `.dev.vars`.

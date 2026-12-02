@@ -1,5 +1,6 @@
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,6 +25,18 @@ export interface ServerOptions {
   webDist?: string;
   /** The shop's licence (desktop app). Without one, nothing is locked. */
   licence?: LicenceKeeper;
+  /** Opens a web page in the PC's normal browser (replaced in tests). */
+  openUrl?: (url: string) => void;
+}
+
+function openInBrowser(url: string) {
+  const [cmd, args]: [string, string[]] =
+    process.platform === "win32"
+      ? ["rundll32", ["url.dll,FileProtocolHandler", url]]
+      : process.platform === "darwin"
+        ? ["open", [url]]
+        : ["xdg-open", [url]];
+  spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).unref();
 }
 
 /** The local API. Customer routes never include prices (they live in shop_products only). */
@@ -33,6 +46,7 @@ export async function buildServer({
   assetsDir = dataDir,
   webDist,
   licence,
+  openUrl = openInBrowser,
 }: ServerOptions) {
   const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 });
 
@@ -66,6 +80,19 @@ export async function buildServer({
   app.post("/api/licence/sign-out", async () => {
     await licence?.signOut();
     return licence?.state() ?? { required: false };
+  });
+  // Paying happens on our website (Razorpay), in the normal browser.
+  app.post<{ Body: { page?: unknown } }>("/api/licence/pay", async (req, reply) => {
+    const url = licence?.payUrl(req.body?.page === "buy" ? "buy" : "renew");
+    if (!url) return reply.code(400).send({ error: "Paying is not needed here" });
+    openUrl(url);
+    return { url };
+  });
+  // "I've paid": ask the licence server again now.
+  app.post("/api/licence/check", async () => {
+    if (!licence?.required) return { required: false };
+    const r = await licence.refresh(true);
+    return { ...licence.state(), offline: r === "offline" };
   });
   // Without a valid licence the planner's data stays locked.
   app.addHook("onRequest", async (req, reply) => {

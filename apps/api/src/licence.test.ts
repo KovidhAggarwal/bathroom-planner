@@ -91,6 +91,37 @@ describe("licence", () => {
     expect(keeper.state()).toMatchObject({ ok: false, reason: "refused", message: "Switched off" });
   });
 
+  it("opens the renew page, and unlocks after paying when asked to check again", async () => {
+    const { dir, srv, keeper } = setup();
+    const opened: string[] = [];
+    const { db, close } = openDb(":memory:");
+    const app = await buildServer({
+      db,
+      dataDir: dir,
+      licence: keeper,
+      openUrl: (u) => opened.push(u),
+    });
+
+    srv.set({ status: 200, body: { token: token() } });
+    await keeper.signIn("owner", "secret123");
+    srv.set({ status: 403, body: { error: "Your subscription has ended.", code: "expired" } });
+    await keeper.refresh();
+    expect(keeper.state()).toMatchObject({ ok: false, reason: "refused", user: "owner" });
+
+    await app.inject({ method: "POST", url: "/api/licence/pay", payload: { page: "renew" } });
+    expect(opened).toEqual(["https://licences.example/renew?u=owner"]);
+
+    // a normal refresh does not ask again after a "no"; "check again" does
+    srv.set({ status: 200, body: { token: token() } });
+    await keeper.refresh();
+    expect(keeper.isValid()).toBe(false);
+    const res = await app.inject({ method: "POST", url: "/api/licence/check" });
+    expect(res.json()).toMatchObject({ ok: true, offline: false });
+    expect((await app.inject({ url: "/api/projects" })).statusCode).toBe(200);
+    await app.close();
+    close();
+  });
+
   it("keeps designs locked until signed in", async () => {
     const { dir, srv, keeper } = setup();
     const { db, close } = openDb(":memory:");

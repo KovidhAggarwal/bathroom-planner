@@ -1,4 +1,7 @@
 import { ADMIN_PAGE } from "./admin-page";
+import { BUY_PAGE } from "./buy-page";
+import { HttpError, body, iso, json, str } from "./http";
+import { payAdminRoutes, payRoutes, type PayEnv } from "./pay";
 import {
   DUMMY_HASH,
   checkPassword,
@@ -21,7 +24,7 @@ import {
   type LicencePayload,
 } from "./logic";
 
-export interface Env {
+export interface Env extends PayEnv {
   DB: D1Database;
   /** Password for the admin page (a Cloudflare secret). */
   ADMIN_PASSWORD: string;
@@ -49,33 +52,7 @@ interface User {
   password_hash: string;
 }
 
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-    public code = "error",
-  ) {
-    super(message);
-  }
-}
-
-const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(data), {
-    status,
-    headers: { "content-type": "application/json; charset=utf-8", ...headers },
-  });
-
-async function body<T>(req: Request): Promise<T> {
-  try {
-    return (await req.json()) as T;
-  } catch {
-    throw new HttpError(400, "Expected JSON");
-  }
-}
-
-const str = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const now = () => new Date();
-const iso = () => now().toISOString();
 
 // ---------------- the app: sign in, keep the licence fresh, sign out ----------------
 
@@ -255,6 +232,9 @@ async function admin(req: Request, env: Env, path: string): Promise<Response> {
     return json({ ok: true }, 200, { "set-cookie": cookieHeader("", 0) });
   if (!(await isAdmin(req, env))) throw new HttpError(401, "Please sign in", "admin");
 
+  const pay = await payAdminRoutes(req, env, path);
+  if (pay) return pay;
+
   // list everything for the admin page
   if (path === "/admin/api/shops" && m === "GET") {
     const [shops, users, devices, payments] = await Promise.all([
@@ -426,7 +406,20 @@ export default {
       if (req.method === "POST" && path === "/v1/login") return await login(req, env);
       if (req.method === "POST" && path === "/v1/refresh") return await refresh(req, env);
       if (req.method === "POST" && path === "/v1/logout") return await logout(req, env);
-      if (path === "/" || path === "/health") return json({ ok: true, service: "bp-licences" });
+      if (path.startsWith("/v1/pay/")) {
+        const r = await payRoutes(req, env, path);
+        if (r) return r;
+      }
+      if (path === "/buy" || path === "/renew")
+        return new Response(BUY_PAGE, {
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "x-frame-options": "DENY",
+            "referrer-policy": "same-origin",
+          },
+        });
+      if (path === "/health") return json({ ok: true, service: "bp-licences" });
+      if (path === "/") return Response.redirect(new URL("/buy", req.url).toString(), 302);
       if (path === "/admin" || path === "/admin/")
         return new Response(ADMIN_PAGE, {
           headers: {

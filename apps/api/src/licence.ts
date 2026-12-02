@@ -30,7 +30,14 @@ export interface Licence {
 export type LicenceState =
   | { required: false }
   | { required: true; ok: true; licence: Licence; lastChecked: string | null }
-  | { required: true; ok: false; reason: "signed-out" | "expired" | "refused"; message: string };
+  | {
+      required: true;
+      ok: false;
+      reason: "signed-out" | "expired" | "refused";
+      message: string;
+      /** The username of the last licence on this PC, when there was one (for the renew page). */
+      user?: string;
+    };
 
 const REFRESH_EVERY_MS = 6 * 3600_000;
 
@@ -108,14 +115,17 @@ export class LicenceKeeper {
   state(now = new Date()): LicenceState {
     if (!this.required) return { required: false };
     const s = this.load();
-    if (s?.refused) return { required: true, ok: false, reason: "refused", message: s.refused };
     const r = s ? readLicence(s.token, this.publicKey, now) : null;
+    const user = r?.licence.user;
+    if (s?.refused)
+      return { required: true, ok: false, reason: "refused", message: s.refused, user };
     if (!s || !r) return { required: true, ok: false, reason: "signed-out", message: "" };
     if (r.expired)
       return {
         required: true,
         ok: false,
         reason: "expired",
+        user,
         message:
           Date.parse(r.licence.expiresAt) >= Date.parse(`${r.licence.paidUntil}T18:00:00Z`)
             ? "Your subscription has ended. Please pay to continue, then sign in again."
@@ -170,20 +180,37 @@ export class LicenceKeeper {
     return this.accept(res.data.token);
   }
 
-  /** Renew quietly. No internet: keep the licence we have. Server says no: lock. */
-  async refresh(): Promise<void> {
+  /**
+   * Renew quietly. No internet: keep the licence we have. Server says no: lock.
+   * `force` asks again even after a "no" (the shop says it has paid now).
+   */
+  async refresh(force = false): Promise<"ok" | "offline" | "no" | "skipped"> {
     const s = this.load();
-    if (!this.required || !s || s.refused) return;
+    if (!this.required || !s || (s.refused && !force)) return "skipped";
     let res;
     try {
       res = await this.call("/v1/refresh", { token: s.token });
     } catch {
-      return; // offline: fine until the licence expires
+      return "offline"; // fine until the licence expires
     }
-    if (res.status === 200) this.accept(res.data.token);
-    else if (res.status === 401) this.save(null);
+    if (res.status === 200) {
+      this.accept(res.data.token);
+      return "ok";
+    }
+    if (res.status === 401) this.save(null);
     else if (res.status === 403)
       this.save({ ...s, refused: res.data?.error ?? "Your account is not active." });
+    return "no";
+  }
+
+  /** Our buy page (new shop) or renew page (with this PC's username filled in). */
+  payUrl(page: "buy" | "renew"): string | null {
+    if (!this.serverUrl) return null;
+    const url = new URL(`/${page}`, this.serverUrl);
+    const s = this.load();
+    const user = s ? readLicence(s.token, this.publicKey)?.licence.user : undefined;
+    if (page === "renew" && user) url.searchParams.set("u", user);
+    return url.toString();
   }
 
   async signOut(): Promise<void> {
