@@ -8,5 +8,5 @@ compatibility_date = "2026-11-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "bp-licences"
-database_id = "00000000-0000-0000-0000-000000000000" # replaced with the real id when going live
+database_id = "d7ad6995-10ff-43fa-a770-52132a26b18d"
 migrations_dir = "migrations"

@@ -19,8 +19,8 @@ use tauri_plugin_updater::UpdaterExt;
 const PORT: u16 = 47821;
 
 /// The licence server (shop sign-in and subscriptions). Empty = no sign-in needed.
-/// Set to the Cloudflare address once it is live (see apps/licence-server/README.md).
-const LICENCE_URL: &str = "";
+/// The live Cloudflare address (see apps/licence-server/README.md).
+const LICENCE_URL: &str = "https://bp-licences.bp-licence-server.workers.dev";
 
 struct Server(Mutex<Option<Child>>);
 
