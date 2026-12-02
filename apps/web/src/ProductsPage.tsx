@@ -4,11 +4,13 @@ import { useBrandProducts } from "./brand";
 import { NO_FILTERS, applyFilters, countBy, toggle, type Filters } from "./filters";
 import { CATEGORY_NAMES, ORIGIN_NAMES, partLabel, sizeText } from "./labels";
 import { Viewer } from "./Viewer";
+import { formatSize, useUnits } from "./units";
 
 const chip = (on: boolean) =>
   `rounded-full border px-2.5 py-1 text-xs cursor-pointer ${on ? "border-neutral-800 bg-neutral-800 text-white" : "border-neutral-300 bg-white hover:bg-neutral-100"}`;
 
 export function ProductsPage() {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const load = useBrandProducts();
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export function ProductsPage() {
             >
               <div className="text-[13px] font-semibold">{p.name}</div>
               <div className="text-xs text-neutral-500">
-                {p.brand} {p.code} · {p.sizeMm.w}×{p.sizeMm.h}×{p.sizeMm.d} mm
+                {p.brand} {p.code} · {formatSize([p.sizeMm.w, p.sizeMm.h, p.sizeMm.d])}
               </div>
             </li>
           ))}

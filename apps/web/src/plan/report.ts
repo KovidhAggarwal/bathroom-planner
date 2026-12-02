@@ -7,6 +7,12 @@ import {
   type Plan,
   type ProductItem,
 } from "@bp/planner-core";
+import { formatLength, formatSize, lengthsInText, useUnits } from "../units";
+
+/** The PDF's built-in fonts have no ′ ″ −: use ' " - (½ and × are fine). */
+const pdfSafe = (t: string) => t.replace(/′/g, "'").replace(/″/g, '"').replace(/−/g, "-");
+const len = (mm: number) => pdfSafe(formatLength(mm));
+const sizeOf = (mm: number[]) => pdfSafe(formatSize(mm));
 
 /**
  * The customer PDF: page 1 = details, 2D plan and a 3D view; page 2 = a second 3D view, room
@@ -72,9 +78,7 @@ export function reportRows(plan: Plan, products: Map<string, PublicProduct>): Re
   const rows = new Map<string, ReportRow & { cat: Category }>();
   for (const it of items) {
     const p = it.placeholder ? undefined : products.get(it.productId);
-    const height = canChangeHeight(it)
-      ? `${Math.round(itemElevation(it))} mm from floor`
-      : "On the floor";
+    const height = canChangeHeight(it) ? `${len(itemElevation(it))} from floor` : "On the floor";
     const key = it.placeholder ? `todo-${it.category}` : `${it.productId}|${height}`;
     const old = rows.get(key);
     if (old) {
@@ -89,7 +93,7 @@ export function reportRows(plan: Plan, products: Map<string, PublicProduct>): Re
       brand: p?.brand ?? "",
       name: it.placeholder ? `${KIND[it.category]}: still to be chosen` : (p?.name ?? it.name),
       code: it.placeholder ? "" : (p?.code ?? it.code),
-      size: `${Math.round(s.w)} × ${Math.round(s.d)}${s.h ? ` × ${Math.round(s.h)}` : ""}`,
+      size: sizeOf([s.w, s.d, ...(s.h ? [s.h] : [])]),
       height,
       qty: 1,
       toChoose: !!it.placeholder,
@@ -221,8 +225,8 @@ export function buildReport(r: ReportInput): jsPDF {
   const nProducts = r.plan.items.filter((it) => it.kind === "product").length;
   const facts: [string, string][] = [
     ["Customer", r.customer || "-"],
-    ["Room (inside)", `${room.width} × ${room.length} mm`],
-    ["Ceiling height", `${room.height} mm`],
+    ["Room (inside)", `${len(room.width)} × ${len(room.length)}`],
+    ["Ceiling height", len(room.height)],
     [
       "Doors / windows",
       `${doors} door${doors === 1 ? "" : "s"}, ${windows} window${windows === 1 ? "" : "s"}`,
@@ -235,7 +239,11 @@ export function buildReport(r: ReportInput): jsPDF {
     write(doc, v, MARGIN + i * colW, 36, { size: 10, bold: true, maxW: colW - 3, maxLines: 2 });
   });
 
-  heading(doc, "Plan from above (sizes in mm)", 47);
+  heading(
+    doc,
+    `Plan from above (sizes in ${useUnits.getState().units === "mm" ? "mm" : "feet and inches"})`,
+    47,
+  );
   fit(doc, r.planPicture, MARGIN, 54, INNER, 108);
   heading(doc, "3D view", 168);
   if (r.views[0]) fit(doc, r.views[0], MARGIN, 175, INNER, 108);
@@ -255,13 +263,15 @@ export function buildReport(r: ReportInput): jsPDF {
   const dw = A4.w - MARGIN - dx;
   write(doc, "Room details", dx, 21, { size: 11, bold: true });
   const details: string[] = [
-    `Inside size: ${room.width} × ${room.length} mm, ${room.height} mm high`,
-    `Floor area: ${((room.width * room.length) / 1e6).toFixed(2)} m²`,
-    `Wall thickness: ${room.wallThickness} mm`,
+    `Inside size: ${len(room.width)} × ${len(room.length)}, ${len(room.height)} high`,
+    useUnits.getState().units === "mm"
+      ? `Floor area: ${((room.width * room.length) / 1e6).toFixed(2)} m²`
+      : `Floor area: ${Math.round((room.width * room.length) / 92903.04)} sq ft`,
+    `Wall thickness: ${len(room.wallThickness)}`,
     ...r.plan.openings.map(
       (o) =>
-        `${o.type === "door" ? "Door" : "Window"} on the ${o.wall} wall: ${o.width} wide × ${o.height} high` +
-        (o.type === "window" ? `, ${o.sill} from floor` : ""),
+        `${o.type === "door" ? "Door" : "Window"} on the ${o.wall} wall: ${len(o.width)} wide × ${len(o.height)} high` +
+        (o.type === "window" ? `, ${len(o.sill)} from floor` : ""),
     ),
     r.plan.soil ? `WC soil pipe: ${r.plan.soil.wall} wall` : "No WC soil pipe marked",
     r.plan.drain ? "Floor drain: marked on the plan" : "No floor drain marked",
@@ -291,7 +301,13 @@ export function buildReport(r: ReportInput): jsPDF {
     write(doc, "Photo", col.photo + 1.5, y + 1.3, h);
     write(doc, "Product", col.name, y + 1.3, h);
     write(doc, "Code", col.code, y + 1.3, h);
-    write(doc, "Size W×D×H (mm)", col.size, y + 1.3, h);
+    write(
+      doc,
+      useUnits.getState().units === "mm" ? "Size W×D×H (mm)" : "Size W×D×H",
+      col.size,
+      y + 1.3,
+      h,
+    );
     write(doc, "Qty", col.qty, y + 1.3, h);
     y += 7;
   };
@@ -349,7 +365,7 @@ export function buildReport(r: ReportInput): jsPDF {
   if (toCheck.length)
     block(
       "Good to check before fitting",
-      toCheck.map((c) => `• ${c.text}`),
+      toCheck.map((c) => `• ${pdfSafe(lengthsInText(c.text))}`),
     );
   if (r.notes.trim()) block("Notes", [r.notes.trim()]);
   // small print: just above the footer of the last page

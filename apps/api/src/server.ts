@@ -3,7 +3,8 @@ import Fastify from "fastify";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { ZodError } from "zod";
 import {
   deleteProject,
@@ -27,6 +28,21 @@ export interface ServerOptions {
   licence?: LicenceKeeper;
   /** Opens a web page in the PC's normal browser (replaced in tests). */
   openUrl?: (url: string) => void;
+  /** Where customer PDFs are saved (the desktop app: the user's Downloads folder). */
+  downloadsDir?: string;
+}
+
+/** A safe file name, and " (2)", " (3)"… if it already exists. */
+export function freeFileName(dir: string, wanted: string): string {
+  const clean =
+    [...basename(wanted)]
+      .filter((ch) => ch >= " " && !`<>:"/\\|?*`.includes(ch))
+      .join("")
+      .trim() || "design.pdf";
+  const name = clean.toLowerCase().endsWith(".pdf") ? clean.slice(0, -4) : clean;
+  let file = join(dir, `${name}.pdf`);
+  for (let n = 2; existsSync(file); n++) file = join(dir, `${name} (${n}).pdf`);
+  return file;
 }
 
 function openInBrowser(url: string) {
@@ -47,6 +63,7 @@ export async function buildServer({
   webDist,
   licence,
   openUrl = openInBrowser,
+  downloadsDir = join(homedir(), "Downloads"),
 }: ServerOptions) {
   const app = Fastify({ logger: false, bodyLimit: 5 * 1024 * 1024 });
 
@@ -59,6 +76,37 @@ export async function buildServer({
   });
 
   app.get("/api/health", async () => ({ ok: true }));
+
+  // ---- customer PDF: the desktop app's window cannot download files, so it sends them here ----
+  app.addContentTypeParser("application/pdf", { parseAs: "buffer" }, (_req, body, done) =>
+    done(null, body),
+  );
+  app.post<{ Querystring: { name?: string }; Body: Buffer }>(
+    "/api/report/save",
+    { bodyLimit: 80 * 1024 * 1024 },
+    async (req, reply) => {
+      const pdf = req.body;
+      if (!Buffer.isBuffer(pdf) || pdf.subarray(0, 5).toString() !== "%PDF-")
+        return reply.code(400).send({ error: "Not a PDF" });
+      mkdirSync(downloadsDir, { recursive: true });
+      const file = freeFileName(downloadsDir, req.query.name ?? "design.pdf");
+      writeFileSync(file, pdf);
+      return { path: file, name: basename(file) };
+    },
+  );
+  // open a PDF we saved, or show it in its folder
+  app.post<{ Body: { path?: unknown; folder?: unknown } }>(
+    "/api/report/open",
+    async (req, reply) => {
+      const p = typeof req.body?.path === "string" ? req.body.path : "";
+      if (!p.toLowerCase().endsWith(".pdf") || dirname(p) !== downloadsDir || !existsSync(p))
+        return reply.code(400).send({ error: "File not found" });
+      if (req.body?.folder && process.platform === "win32")
+        spawn("explorer.exe", [`/select,${p}`], { detached: true, stdio: "ignore" }).unref();
+      else openUrl(req.body?.folder ? downloadsDir : p);
+      return { ok: true };
+    },
+  );
 
   // ---- the shop's licence: sign in once, then the planner works (offline too) ----
   app.get("/api/licence", async () => licence?.state() ?? { required: false });

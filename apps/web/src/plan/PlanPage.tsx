@@ -42,6 +42,7 @@ import { SinkBuilder } from "./SinkBuilder";
 import { Room3D, type ViewMode } from "./Room3D";
 import { ReportButton } from "./ReportButton";
 import { startPlanStore, usePlanStore } from "./store";
+import { formatLength, formatSize, lengthsInText, useUnits } from "../units";
 
 const btn =
   "rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-sm hover:bg-neutral-100 disabled:opacity-40";
@@ -55,6 +56,7 @@ const WALL_NAMES: Record<WallSide, string> = {
 const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 
 export function PlanPage() {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const s = usePlanStore();
   const noDesign = s.meta === null;
   const [startError, setStartError] = useState<string | null>(null);
@@ -387,7 +389,7 @@ export function PlanPage() {
                     <span
                       className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${c.level === "error" ? "bg-red-600" : c.level === "warn" ? "bg-amber-500" : "bg-green-500"}`}
                     />
-                    {c.text}
+                    {lengthsInText(c.text)}
                   </li>
                 ))}
             </ul>
@@ -483,6 +485,7 @@ function DesignPanel() {
 }
 
 function ProductPicker() {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const load = useBrandProducts();
   const [text, setText] = useState("");
   const [cat, setCat] = useState<Category | "">("");
@@ -542,7 +545,7 @@ function ProductPicker() {
             <div className="px-1.5 py-1">
               <div className="line-clamp-2 text-[12px] leading-tight font-medium">{p.name}</div>
               <div className="mt-0.5 text-[10px] text-neutral-500">
-                {p.brand} · {p.sizeMm.w}×{p.sizeMm.d} mm
+                {p.brand} · {formatSize([p.sizeMm.w, p.sizeMm.d])}
               </div>
             </div>
           </button>
@@ -564,6 +567,9 @@ function SelectedPanel({ plan }: { plan: Plan }) {
   const { selectedId, selection, edit, select, alignSelected } = usePlanStore();
   const item = plan.items.find((i) => i.id === selectedId);
   const picked = plan.items.filter((i) => selection.includes(i.id) && i.kind === "product");
+  const units = useUnits((u) => u.units);
+  const nudge = units === "mm" ? 50 : 50.8; // 5 cm, or 2 inches
+  const nudgeText = units === "mm" ? "5 cm" : "2 in";
 
   const group = selectedId ? groupOf(plan, selectedId) : undefined;
   if (
@@ -666,8 +672,8 @@ function SelectedPanel({ plan }: { plan: Plan }) {
         {item.kind === "product" && <SwapBox item={item} />}
         {item.kind === "product" && (
           <div className="text-xs text-neutral-500">
-            {item.code} · {CATEGORY_NAMES[item.category]} · {item.mount} · {item.w} W × {item.d} D
-            mm
+            {item.code} · {CATEGORY_NAMES[item.category]} · {item.mount} ·{" "}
+            {formatSize([item.w, item.d])} (W × D)
           </div>
         )}
         <div className="mt-2 space-y-1.5">
@@ -691,11 +697,11 @@ function SelectedPanel({ plan }: { plan: Plan }) {
                 onCommit={(v) => edit((p) => setElevation(p, item.id, v))}
               />
               <div className="mt-1.5 flex items-center gap-1.5">
-                <button className={btn} onClick={() => edit((p) => raiseItem(p, item.id, 50))}>
-                  ▲ Up 5 cm
+                <button className={btn} onClick={() => edit((p) => raiseItem(p, item.id, nudge))}>
+                  ▲ Up {nudgeText}
                 </button>
-                <button className={btn} onClick={() => edit((p) => raiseItem(p, item.id, -50))}>
-                  ▼ Down 5 cm
+                <button className={btn} onClick={() => edit((p) => raiseItem(p, item.id, -nudge))}>
+                  ▼ Down {nudgeText}
                 </button>
               </div>
               <p className="mt-1 text-[11px] text-neutral-500">
@@ -703,7 +709,7 @@ function SelectedPanel({ plan }: { plan: Plan }) {
                   <>Suggested height, not yet approved by the shop.</>
                 ) : (
                   <>
-                    Your height. Suggested: {suggestedElevation(item)} mm.{" "}
+                    Your height. Suggested: {formatLength(suggestedElevation(item))}.{" "}
                     <button
                       className="underline"
                       onClick={() => edit((p) => setElevation(p, item.id, null))}

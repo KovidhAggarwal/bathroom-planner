@@ -99,6 +99,8 @@ export function ReportButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const [step, setStep] = useState<Progress>({ text: "", pct: 0 });
   return (
     <>
       <button
@@ -107,13 +109,15 @@ export function ReportButton({
         onClick={() => {
           usePlanStore.getState().select(null); // no blue selection boxes in the pictures
           setError(null);
+          setSaved(null);
+          setStep({ text: "Getting ready…", pct: 2 });
           setBusy(true);
         }}
         title="Download a PDF of this design: plan, 3D views and the products with photos"
       >
         📄 PDF report
       </button>
-      {(busy || error) && (
+      {(busy || error || saved) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="w-80 rounded-lg bg-white p-5 text-sm shadow-xl">
             {error ? (
@@ -127,10 +131,50 @@ export function ReportButton({
                   Close
                 </button>
               </>
+            ) : saved ? (
+              <>
+                <p className="font-semibold text-green-700">PDF ready ✓</p>
+                <p className="mt-1 break-all text-neutral-600">
+                  Saved in your Downloads folder: <b>{saved.name}</b>
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {saved.path && (
+                    <>
+                      <button
+                        className="rounded bg-blue-600 px-3 py-1 text-white hover:bg-blue-700"
+                        onClick={() => void openSaved(saved.path!, false)}
+                      >
+                        Open PDF
+                      </button>
+                      <button
+                        className="rounded border border-neutral-300 px-3 py-1 hover:bg-neutral-100"
+                        onClick={() => void openSaved(saved.path!, true)}
+                      >
+                        Show in folder
+                      </button>
+                    </>
+                  )}
+                  <button
+                    className="rounded border border-neutral-300 px-3 py-1 hover:bg-neutral-100"
+                    onClick={() => setSaved(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+              </>
             ) : (
               <>
                 <p className="font-semibold">Making the PDF…</p>
-                <p className="mt-1 text-neutral-600">Taking pictures of the room. A few seconds.</p>
+                <p className="mt-1 text-neutral-600">{step.text}</p>
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-neutral-200">
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-all duration-500"
+                    style={{ width: `${Math.round(step.pct)}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 text-xs text-neutral-500">
+                  {Math.round(step.pct)}% · on a slow computer this can take a minute
+                </p>
               </>
             )}
           </div>
@@ -141,9 +185,11 @@ export function ReportButton({
           plan={plan}
           result={result}
           products={products}
-          onDone={(e) => {
+          onProgress={setStep}
+          onDone={(e, file) => {
             setBusy(false);
             if (e) setError(e);
+            else if (file) setSaved(file);
           }}
         />
       )}
@@ -151,17 +197,51 @@ export function ReportButton({
   );
 }
 
+interface Progress {
+  text: string;
+  pct: number;
+}
+interface Saved {
+  name: string;
+  /** Only in the desktop app, where we save the file ourselves. */
+  path?: string;
+}
+
+/** The desktop app's window cannot download files: there the local server saves the PDF. */
+const inDesktopApp = () => "__TAURI_INTERNALS__" in window;
+
+async function savePdf(bytes: ArrayBuffer, name: string): Promise<Saved> {
+  const r = await fetch(`/api/report/save?name=${encodeURIComponent(name)}`, {
+    method: "POST",
+    headers: { "content-type": "application/pdf" },
+    body: bytes,
+  });
+  const j = (await r.json().catch(() => ({}))) as { path?: string; name?: string; error?: string };
+  if (!r.ok || !j.path) throw new Error(j.error ?? `Could not save the PDF (${r.status})`);
+  return { name: j.name ?? name, path: j.path };
+}
+
+async function openSaved(path: string, folder: boolean) {
+  await fetch("/api/report/open", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ path, folder }),
+  });
+}
+
 /** Off-screen: draws the plan and the room, photographs them, builds and saves the PDF. */
 function ReportMaker({
   plan,
   result,
   products,
+  onProgress,
   onDone,
 }: {
   plan: Plan;
   result: CheckResult;
   products: Map<string, PublicProduct>;
-  onDone: (error?: string) => void;
+  onProgress: (p: Progress) => void;
+  onDone: (error?: string, saved?: Saved) => void;
 }) {
   const planBox = useRef<HTMLDivElement>(null);
   const started = useRef(false);
@@ -175,15 +255,32 @@ function ReportMaker({
 
   const done = useRef(onDone);
   done.current = onDone;
+  const progress = useRef(onProgress);
+  progress.current = onProgress;
+  // the 3D pictures report nothing while they are taken: creep the bar towards 60%
+  const creeping = useRef(true);
   useEffect(() => {
     const t = setTimeout(() => done.current("It took too long. Please try again."), 180_000);
-    return () => clearTimeout(t);
+    let pct = 5;
+    progress.current({ text: "Taking 3D pictures of the room…", pct });
+    const tick = setInterval(() => {
+      if (!creeping.current) return;
+      pct += (60 - pct) * 0.06;
+      progress.current({ text: "Taking 3D pictures of the room…", pct });
+    }, 400);
+    return () => {
+      clearTimeout(t);
+      clearInterval(tick);
+    };
   }, []);
 
   const make = async (views: string[]) => {
     if (started.current) return;
     started.current = true;
+    creeping.current = false;
+    const step = (text: string, pct: number) => progress.current({ text, pct });
     try {
+      step("Drawing the plan…", 62);
       const svg = planBox.current?.querySelector("svg");
       if (!svg || !meta) throw new Error("the plan is not ready");
       const planPic = await planPicture(svg, 1800);
@@ -193,17 +290,24 @@ function ReportMaker({
           it.kind === "product" && !it.placeholder ? [it.productId] : [],
         ),
       );
+      let got = 0;
+      step("Adding product photos…", 68);
       await Promise.all(
         [...ids].map(async (id) => {
           const p = products.get(id);
-          if (!p?.photo) return;
-          try {
-            photos.set(id, await productPhoto(p.photo));
-          } catch {
-            /* no photo: the row shows a grey square */
+          if (p?.photo) {
+            try {
+              photos.set(id, await productPhoto(p.photo));
+            } catch {
+              /* no photo: the row shows a grey square */
+            }
           }
+          got++;
+          step(`Adding product photos (${got} of ${ids.size})…`, 68 + (got / ids.size) * 20);
         }),
       );
+      step("Putting the PDF together…", 92);
+      await new Promise((r) => setTimeout(r, 30)); // let the bar show before the heavy step
       const doc = buildReport({
         name: meta.name,
         customer: meta.customer,
@@ -218,9 +322,19 @@ function ReportMaker({
       });
       const w = window as unknown as { __bpReportTest?: string | boolean };
       // development only: automated tests look at the PDF instead of downloading it
-      if (import.meta.env.DEV && w.__bpReportTest) w.__bpReportTest = String(doc.output("bloburl"));
-      else doc.save(reportFileName(meta.name));
-      onDone();
+      const fileName = reportFileName(meta.name);
+      if (import.meta.env.DEV && w.__bpReportTest) {
+        w.__bpReportTest = String(doc.output("bloburl"));
+        onDone();
+      } else if (inDesktopApp()) {
+        step("Saving…", 97);
+        const saved = await savePdf(doc.output("arraybuffer"), fileName);
+        void openSaved(saved.path!, false);
+        onDone(undefined, saved);
+      } else {
+        doc.save(fileName);
+        onDone(undefined, { name: fileName });
+      }
     } catch (e) {
       onDone(e instanceof Error ? e.message : String(e));
     }

@@ -5,6 +5,7 @@ import { ProductsPage } from "./ProductsPage";
 import { useTheme } from "./theme";
 import { BrandPicker } from "./brand";
 import { AccountMenu } from "./licence";
+import { useUnits } from "./units";
 
 type Page = "plan" | "products";
 const PAGES: [Page, string][] = [
@@ -14,6 +15,7 @@ const PAGES: [Page, string][] = [
 
 export function App() {
   const { dark, toggle } = useTheme();
+  const { units, set: setUnits } = useUnits();
   const [page, setPage] = useState<Page>(() =>
     localStorage.getItem("bp.page") === "products" ? "products" : "plan",
   );
@@ -42,6 +44,25 @@ export function App() {
         </div>
         <div className="ml-auto">
           <AccountMenu />
+        </div>
+        <div
+          className="flex overflow-hidden rounded-md border border-neutral-300 text-xs"
+          title="Show sizes in feet and inches, or in millimetres"
+        >
+          {(
+            [
+              ["ftin", "ft-in"],
+              ["mm", "mm"],
+            ] as const
+          ).map(([u, label]) => (
+            <button
+              key={u}
+              onClick={() => setUnits(u)}
+              className={`px-2 py-1 ${units === u ? "bg-neutral-800 text-white" : "hover:bg-neutral-100"}`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
         <button
           onClick={toggle}

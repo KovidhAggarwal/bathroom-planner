@@ -5,6 +5,7 @@ import { applyFilters, NO_FILTERS } from "../filters";
 import { CATEGORY_NAMES } from "../labels";
 import { useBrandProducts } from "../brand";
 import { usePlanStore } from "./store";
+import { formatSize, useUnits } from "../units";
 
 /**
  * Pick a real product (from pictures) to replace an item in the same spot: used for the stand-ins
@@ -19,6 +20,7 @@ export function ChooseProduct({
   category: Category;
   onDone?: () => void;
 }) {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const load = useBrandProducts();
   const [text, setText] = useState("");
   const list = useMemo(
@@ -64,7 +66,7 @@ export function ChooseProduct({
             <div className="px-1.5 py-1">
               <div className="line-clamp-2 text-[11px] leading-tight font-medium">{p.name}</div>
               <div className="text-[10px] text-neutral-500">
-                {p.brand} · {p.sizeMm.w}×{p.sizeMm.d} mm
+                {p.brand} · {formatSize([p.sizeMm.w, p.sizeMm.d])}
               </div>
             </div>
           </button>

@@ -9,6 +9,7 @@ import {
   solveWall,
 } from "@bp/photo-measure";
 import { usePlanStore } from "./store";
+import { formatLength, useUnits } from "../units";
 
 /**
  * Photo → rough plan. The user marks the photo (later the detector pre-fills these marks):
@@ -138,6 +139,7 @@ function imageSize(file: File): Promise<{ width: number; height: number }> {
 }
 
 export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const { meta, setMeta, edit, showNotice, history } = usePlanStore();
   const [photoId, setPhotoId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("calib");
@@ -238,7 +240,7 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
       return;
     edit(() => plan);
     showNotice(
-      `Plan built from ${measuredCount} photo${measuredCount > 1 ? "s" : ""}: room ${plan.room.width} × ${plan.room.length} mm. WC and basin are stand-ins: click them to choose the real products.`,
+      `Plan built from ${measuredCount} photo${measuredCount > 1 ? "s" : ""}: room ${formatLength(plan.room.width)} × ${formatLength(plan.room.length)}. WC and basin are stand-ins: click them to choose the real products.`,
     );
     onBuilt();
   };
@@ -453,23 +455,23 @@ export function PhotoView({ onBuilt }: { onBuilt: () => void }) {
                 <p className="text-sm">
                   Room ≈{" "}
                   <b>
-                    {Math.round(result.room.width)} × {Math.round(result.room.length)} mm
+                    {formatLength(result.room.width)} × {formatLength(result.room.length)}
                   </b>
                 </p>
               )}
               {wallRes && (
                 <div className="text-sm">
-                  This wall ≈ <b>{Math.round(wallRes.width)} mm</b> wide
+                  This wall ≈ <b>{formatLength(wallRes.width)}</b> wide
                   <ul className="mt-0.5 text-[12px] text-neutral-600">
-                    {wallRes.basin && <li>Basin rim at {Math.round(wallRes.basin.rim)} mm</li>}
+                    {wallRes.basin && <li>Basin rim at {formatLength(wallRes.basin.rim)}</li>}
                     {wallRes.window && (
                       <li>
                         Window {Math.round(wallRes.window.a1 - wallRes.window.a0)} wide, sill{" "}
-                        {Math.round(wallRes.window.sill)} mm
+                        {formatLength(wallRes.window.sill)}
                       </li>
                     )}
                     {wallRes.door && (
-                      <li>Door {Math.round(wallRes.door.a1 - wallRes.door.a0)} mm wide</li>
+                      <li>Door {formatLength(wallRes.door.a1 - wallRes.door.a0)} wide</li>
                     )}
                   </ul>
                 </div>

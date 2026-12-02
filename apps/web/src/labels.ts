@@ -1,4 +1,5 @@
 import type { Category, OriginRule, PublicProduct } from "@bp/catalog-schema";
+import { formatInches, useUnits } from "./units";
 
 export const CATEGORY_NAMES: Record<Category, string> = {
   wc: "WCs",
@@ -33,4 +34,6 @@ export function partLabel(p: PublicProduct): string | null {
 }
 
 export const sizeText = (p: PublicProduct) =>
-  `${p.sizeMm.w} W × ${p.sizeMm.h} H × ${p.sizeMm.d} D mm`;
+  useUnits.getState().units === "mm"
+    ? `${p.sizeMm.w} W × ${p.sizeMm.h} H × ${p.sizeMm.d} D mm`
+    : `${formatInches(p.sizeMm.w)} W × ${formatInches(p.sizeMm.h)} H × ${formatInches(p.sizeMm.d)} D`;

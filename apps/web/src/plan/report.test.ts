@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PublicProduct } from "@bp/catalog-schema";
 import type { Plan, ProductItem } from "@bp/planner-core";
+import { useUnits } from "../units";
 import { reportFileName, reportRows } from "./report";
 
 const wc = {
@@ -53,21 +54,24 @@ describe("PDF report rows", () => {
   const products = new Map([wc, towel].map((p) => [p.id, p]));
 
   it("counts the same product at the same height once, WC first", () => {
-    const rows = reportRows(
-      plan([
-        item("a", towel, { elevation: 800 }),
-        item("b", towel, { elevation: 800 }),
-        item("c", wc),
-      ]),
-      products,
-    );
+    const p = plan([
+      item("a", towel, { elevation: 800 }),
+      item("b", towel, { elevation: 800 }),
+      item("c", wc),
+    ]);
+    const rows = reportRows(p, products);
     expect(rows.map((r) => [r.code, r.qty])).toEqual([
       ["S1", 1],
       ["F1", 2],
     ]);
     expect(rows[0]!.height).toBe("On the floor");
-    expect(rows[1]!.height).toBe("800 mm from floor");
-    expect(rows[0]!.size).toBe("360 × 690 × 750");
+    expect(rows[1]!.height).toBe("2' 7½\" from floor");
+    expect(rows[0]!.size).toBe('14" × 27" × 29½"');
+    useUnits.setState({ units: "mm" });
+    const mm = reportRows(p, products);
+    useUnits.setState({ units: "ftin" });
+    expect(mm[1]!.height).toBe("800 mm from floor");
+    expect(mm[0]!.size).toBe("360 × 690 × 750 mm");
   });
 
   it("lists a stand-in from a photo as still to be chosen", () => {

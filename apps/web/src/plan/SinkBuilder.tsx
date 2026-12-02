@@ -4,6 +4,7 @@ import { addSink } from "@bp/planner-core";
 import { applyFilters, NO_FILTERS } from "../filters";
 import { useBrandProducts } from "../brand";
 import { usePlanStore } from "./store";
+import { formatSize, useUnits } from "../units";
 
 type Step = "stand" | "basin" | "tap";
 const STEPS: [Step, string][] = [
@@ -29,6 +30,7 @@ function Card({
   onPick: () => void;
   none?: string;
 }) {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   return (
     <button
       onClick={onPick}
@@ -55,7 +57,7 @@ function Card({
         </div>
         {p && (
           <div className="text-[10px] text-neutral-500">
-            {p.brand} · {p.sizeMm.w}×{p.sizeMm.h} mm
+            {p.brand} · {formatSize([p.sizeMm.w, p.sizeMm.h])}
           </div>
         )}
       </div>

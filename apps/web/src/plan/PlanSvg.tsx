@@ -23,6 +23,11 @@ import {
   type Vec,
 } from "@bp/planner-core";
 import { usePlanStore } from "./store";
+import { formatLength, useUnits } from "../units";
+
+/** Plan labels: feet and inches, or plain mm numbers (the plan says "sizes in mm"). */
+const lengthLabel = (mm: number) =>
+  useUnits.getState().units === "mm" ? String(Math.round(mm)) : formatLength(mm);
 
 /** What is being dragged. Items keep the grab offset so they don't jump to the pointer. */
 type Drag =
@@ -246,6 +251,7 @@ function OpeningShape({ plan, o }: { plan: Plan; o: Opening }) {
 }
 
 export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const svgRef = useRef<SVGSVGElement>(null);
   const layerRef = useRef<SVGGElement>(null);
   const drag = useRef<Drag | null>(null);
@@ -518,7 +524,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
         <g pointerEvents="none">
           <line className="dim" x1={0} y1={-T - 170} x2={room.width} y2={-T - 170} />
           <text className="dim-t" x={room.width / 2} y={-T - 200}>
-            {room.width}
+            {lengthLabel(room.width)}
           </text>
           <line className="dim" x1={-T - 170} y1={0} x2={-T - 170} y2={room.length} />
           <text
@@ -527,7 +533,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
             y={room.length / 2}
             transform={`rotate(-90 ${-T - 200} ${room.length / 2})`}
           >
-            {room.length}
+            {lengthLabel(room.length)}
           </text>
         </g>
 
@@ -539,6 +545,7 @@ export function PlanSvg({ plan, result }: { plan: Plan; result: CheckResult }) {
 }
 
 function SelectedDims({ plan, it }: { plan: Plan; it: PlacedItem }) {
+  useUnits((u) => u.units); // redraw when feet / mm is switched
   const b = bbox(it);
   const { width: w, length: l } = plan.room;
   const out: ReactNode[] = [];
@@ -553,7 +560,7 @@ function SelectedDims({ plan, it }: { plan: Plan; it: PlacedItem }) {
     out.push(
       <line key="h" className={cls} strokeWidth={6} x1={x0} y1={it.y} x2={x1} y2={it.y} />,
       <text key="ht" style={txt} textAnchor="middle" x={(x0 + x1) / 2} y={it.y - 25}>
-        {Math.round(x1 - x0)}
+        {lengthLabel(x1 - x0)}
       </text>,
     );
   }
@@ -562,7 +569,7 @@ function SelectedDims({ plan, it }: { plan: Plan; it: PlacedItem }) {
     out.push(
       <line key="v" className={cls} strokeWidth={6} x1={it.x} y1={y0} x2={it.x} y2={y1} />,
       <text key="vt" style={txt} x={it.x + 25} y={(y0 + y1) / 2} dominantBaseline="central">
-        {Math.round(y1 - y0)}
+        {lengthLabel(y1 - y0)}
       </text>,
     );
   }
