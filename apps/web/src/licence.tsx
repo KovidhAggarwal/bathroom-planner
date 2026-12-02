@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
+import { AppName } from "./AppName";
 
 interface Licence {
   shop: string;
@@ -118,7 +119,12 @@ function SignIn({ st }: { st: Extract<LicenceState, { ok: false }> }) {
         }}
       >
         <div>
-          <h1 className="text-lg font-semibold">Bathroom Planner</h1>
+          <div className="mb-3 flex flex-col items-center gap-1">
+            <img src="/fitkari-icon.png" alt="" className="h-20 w-20" />
+            <h1>
+              <AppName className="text-3xl" />
+            </h1>
+          </div>
           <p className="text-sm text-neutral-500">
             Sign in with your shop&apos;s username. This is needed once; after that the planner also
             works without internet.

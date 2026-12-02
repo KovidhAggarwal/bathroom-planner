@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AppName } from "./AppName";
 import { PlanPage } from "./plan/PlanPage";
 import { ProductsPage } from "./ProductsPage";
 import { useTheme } from "./theme";
@@ -23,7 +24,10 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-11 shrink-0 items-center gap-1 border-b border-neutral-200 bg-white px-3">
-        <span className="mr-4 text-sm font-semibold">Bathroom Planner</span>
+        <span className="mr-4 flex items-center gap-1.5">
+          <img src="/fitkari-icon.png" alt="" className="h-7 w-7" />
+          <AppName className="text-base" />
+        </span>
         {PAGES.map(([p, label]) => (
           <button
             key={p}

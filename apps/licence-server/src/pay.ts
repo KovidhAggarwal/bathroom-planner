@@ -183,7 +183,7 @@ async function createOrder(req: Request, env: PayEnv): Promise<Response> {
     amount: price * 100,
     currency: "INR",
     shop: shopName,
-    description: `Bathroom Planner, ${PLANS[plan].label}`,
+    description: `Fitकारी, ${PLANS[plan].label}`,
     prefill: kind === "new" ? { name: details.ownerName, contact: details.phone } : {},
   });
 }

@@ -74,10 +74,11 @@ if (!skipBuild) {
 }
 
 const NSIS = join(TAURI, "target/release/bundle/nsis");
-const exe = join(NSIS, `Bathroom Planner_${version}_x64-setup.exe`);
+const productName = JSON.parse(readFileSync(join(TAURI, "tauri.conf.json"), "utf8")).productName;
+const exe = join(NSIS, `${productName}_${version}_x64-setup.exe`);
 if (!existsSync(exe) || !existsSync(`${exe}.sig`)) fail(`Built files not found in ${NSIS}`);
 // GitHub turns spaces in file names into dots; use our own clean name instead
-const assetName = `Bathroom-Planner-${version}-Setup.exe`;
+const assetName = `Fitkari-${version}-Setup.exe`;
 const downloadUrl = `https://github.com/${REPO}/releases/download/${tag}/${assetName}`;
 
 const latest = {
@@ -96,8 +97,8 @@ const release = await gh(`/repos/${REPO}/releases`, {
   method: "POST",
   body: JSON.stringify({
     tag_name: tag,
-    name: `Bathroom Planner ${version}`,
-    body: `${notes || "Updates and fixes."}\n\n**New shop?** Download **${assetName}** below and run it.\nAlready installed? The app updates itself when it opens.`,
+    name: `Fitकारी ${version}`,
+    body: `${notes || "Updates and fixes."}\n\n**New shop?** Download **${assetName}** below and run it.\nAlready installed? The app updates itself when it opens.\n\nIf Windows says "Windows protected your PC", click **More info** and then **Run anyway** (shown once, because the app is new).`,
   }),
 });
 const upload = async (file, name, type) => {

@@ -4,14 +4,16 @@ export const BUY_PAGE = /* html */ `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bathroom Planner</title>
+<title>Fitकारी</title>
+<link rel="icon" href="/icon.png">
 <style>
-  :root { --teal:#0f766e; --red:#b91c1c; --line:#e5e5e2; --mut:#6b6b6b; }
+  :root { --teal:#1f3c98; --red:#b91c1c; --line:#e5e5e2; --mut:#6b6b6b; }
   * { box-sizing:border-box; }
   body { margin:0; font:15px/1.5 system-ui,"Segoe UI",sans-serif; background:#f5f5f3; color:#1f1f1f; }
-  header { background:var(--teal); color:#fff; padding:14px 20px; }
-  header h1 { font-size:19px; margin:0; }
-  header p { margin:2px 0 0; opacity:.85; font-size:14px; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; align-items:center; gap:12px; }
+  header h1 { font-size:24px; margin:0; font-weight:800; line-height:1.1; }
+  header p { margin:2px 0 0; color:var(--mut); font-size:14px; }
+  .b1 { color:#0124a1; } .b2 { color:#fc5444; }
   main { max-width:560px; margin:0 auto; padding:18px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:14px; }
   h2 { font-size:16px; margin:0 0 12px; }
@@ -36,7 +38,7 @@ export const BUY_PAGE = /* html */ `<!doctype html>
 </style>
 </head>
 <body>
-<header><h1>Bathroom Planner</h1><p id="sub"></p></header>
+<header><img src="/icon.png" alt="" width="40" height="40"><div><h1><span class="b1">Fit</span><span class="b2">कारी</span></h1><p id="sub"></p></div></header>
 <main>
   <div id="test" class="msg note" hidden>Test mode: no real money is taken. Use Razorpay's test card or UPI.</div>
   <div id="off" class="msg note" hidden></div>
@@ -131,7 +133,7 @@ f.addEventListener("submit", async (e) => {
     });
     const rzp = new Razorpay({
       key: order.keyId, amount: order.amount, currency: order.currency, order_id: order.orderId,
-      name: "Bathroom Planner", description: order.description + (renew ? " for " + order.shop : ""),
+      name: "Fitकारी", image: location.origin + "/icon.png", description: order.description + (renew ? " for " + order.shop : ""),
       prefill: order.prefill, theme: { color: "#0f766e" },
       handler: async (res) => {
         try {

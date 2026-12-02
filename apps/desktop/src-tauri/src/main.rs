@@ -130,7 +130,7 @@ fn check_for_update(app: AppHandle) {
         let yes = app
             .dialog()
             .message(format!(
-                "A new version of Bathroom Planner is ready: {} (you have {}).
+                "A new version of Fitकारी is ready: {} (you have {}).
 
 {}
 
@@ -176,7 +176,7 @@ fn main() {
             let port = pick_port();
             let window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                    .title("Bathroom Planner")
+                    .title("Fitकारी")
                     .inner_size(1400.0, 900.0)
                     .min_inner_size(900.0, 600.0)
                     .maximized(true)

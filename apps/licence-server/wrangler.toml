@@ -1,4 +1,4 @@
-# Licence server for Bathroom Planner: shop logins, subscriptions, admin page.
+# Licence server for Fitkari (Fitकारी): shop logins, subscriptions, admin page.
 # Local test: pnpm --filter @bp/licence-server db:local, then dev (secrets from .dev.vars).
 # Going live: see README.md in this folder.
 name = "bp-licences"

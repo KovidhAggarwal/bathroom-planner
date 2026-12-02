@@ -1,4 +1,5 @@
 import { ADMIN_PAGE } from "./admin-page";
+import { ICON_PNG_BASE64 } from "./brand";
 import { BUY_PAGE } from "./buy-page";
 import { HttpError, body, iso, json, str } from "./http";
 import { payAdminRoutes, payRoutes, type PayEnv } from "./pay";
@@ -418,6 +419,13 @@ export default {
             "referrer-policy": "same-origin",
           },
         });
+      if (path === "/icon.png")
+        return new Response(
+          Uint8Array.from(atob(ICON_PNG_BASE64), (c) => c.charCodeAt(0)),
+          {
+            headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" },
+          },
+        );
       if (path === "/health") return json({ ok: true, service: "bp-licences" });
       if (path === "/") return Response.redirect(new URL("/buy", req.url).toString(), 302);
       if (path === "/admin" || path === "/admin/")

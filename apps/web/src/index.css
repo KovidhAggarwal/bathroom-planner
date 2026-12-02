@@ -47,6 +47,17 @@ html.dark {
   --color-red-600: #f87171;
 }
 
+/* the Fitकारी name: logo colours, a lighter blue on the dark theme */
+.brand-fit {
+  color: #0124a1;
+}
+.brand-kari {
+  color: #fc5444;
+}
+html.dark .brand-fit {
+  color: #8da2ff;
+}
+
 /* keep white text on the coloured buttons in dark mode */
 html.dark :is(.bg-blue-600, .bg-amber-500, .bg-amber-600).text-white {
   color: #fff;

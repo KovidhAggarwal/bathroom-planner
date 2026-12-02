@@ -204,7 +204,7 @@ const fmtDate = (d: Date) =>
 export function buildReport(r: ReportInput): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
   const { room } = r.plan;
-  doc.setProperties({ title: `${r.name} - bathroom design`, creator: "Bathroom Planner" });
+  doc.setProperties({ title: `${r.name} - bathroom design`, creator: "Fitkari" });
 
   // ---- page 1: who, what size, the plan and the room in 3D ----
   doc.setFillColor(...ACCENT);
@@ -369,7 +369,7 @@ export function buildReport(r: ReportInput): jsPDF {
     doc.setPage(i);
     doc.setDrawColor(LINE);
     doc.line(MARGIN, A4.h - 11, A4.w - MARGIN, A4.h - 11);
-    write(doc, "Made with Bathroom Planner", MARGIN, A4.h - 9, { size: 7.5, grey: true });
+    write(doc, "Made with Fitkari", MARGIN, A4.h - 9, { size: 7.5, grey: true });
     write(doc, `Page ${i} of ${pages}`, A4.w - MARGIN - 20, A4.h - 9, {
       size: 7.5,
       grey: true,
